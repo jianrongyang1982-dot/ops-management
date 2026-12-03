@@ -352,7 +352,7 @@ const dictDialog = ref({
   loading: false,
 })
 
-// 从路由路径推断报表 code：/report/xxx -> xxx
+// 从路由路径推断报表 code：取路径第二段，如 /report/in-transit、/inventory/in-transit -> in-transit
 const code = computed(() => (route.path.split('/').filter(Boolean)[1] || ''))
 const config = computed<Config>(() =>
   configs.value.find((c) => c.code === code.value) ||
@@ -712,6 +712,12 @@ function formatCell(value: any, fmt?: string) {
   if (fmt === 'int') {
     const n = Number(value)
     if (!isNaN(n)) return n.toLocaleString('en-US', { maximumFractionDigits: 0 })
+  }
+  // 数量：DECIMAL(18,3) 来源，保留最多 3 位小数且去掉末尾 0（-1.000 → -1、532.400 → 532.4）
+  if (fmt === 'qty') {
+    const n = Number(value)
+    if (!isNaN(n))
+      return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
   }
   return String(value)
 }

@@ -345,6 +345,38 @@ ORDER BY base.shopid, base.gdid
 
 
 # ---------------------------------------------------------------------------
+# 库存三级账查询（用户提供 SQL）
+#   记账明细主表 ims_jxcgoodslist + 商品主数据，按机构/存货地/商品记录出入库流水
+#   - entid / dbsplitcode 是固定过滤，放 static_clauses，避免前端传入
+#   - 合计只对数量、结存数量求和（金额/币种等非数值列不参与）
+# ---------------------------------------------------------------------------
+INVENTORY_LEDGER_SQL = """
+SELECT
+    t1.accdate,
+    t1.shopid,
+    t1.placeid,
+    t1.gdid,
+    t2.gdname,
+    t1.categoryid,
+    t1.brandid,
+    t1.venderid,
+    t1.directflag,
+    t1.qty,
+    t1.closeqty,
+    t1.shoptype,
+    t1.snote,
+    t1.instkno,
+    t1.stime,
+    t1.acccurrency
+FROM imsdb.ims_jxcgoodslist t1
+INNER JOIN mdmgoodsdb.goods t2
+    ON t1.gdid = t2.gdid AND t2.dbsplitcode = '1'
+{where}
+ORDER BY t1.accdate DESC, t1.stime DESC, t1.instkno
+"""
+
+
+# ---------------------------------------------------------------------------
 # 库存查询 TAB 列定义：机构/商品/品牌/类别名称在所有 TAB 中保持一致
 # ---------------------------------------------------------------------------
 def _inv_common_columns() -> List[Dict[str, Any]]:
@@ -515,10 +547,49 @@ REPORT_DEFS: Dict[str, Dict[str, Any]] = {
     },
     "inventory-ledger": {
         "name": "库存三级账查询", "name_en": "Inventory Ledger",
-        "tip": "查询库存三级账明细。SQL 待配置。",
-        "tip_en": "Query inventory ledger. SQL pending.",
-        "ready": False, "sql": "",
-        "filters": [], "columns": [],
+        "tip": "查询库存三级账明细。",
+        "tip_en": "Query inventory ledger details.",
+        "ready": True, "sql": INVENTORY_LEDGER_SQL,
+        # entid 固定为 1（单机构库），不下发给前端
+        "static_clauses": [{"column": "t1.entid", "value": "1"}],
+        "filters": [
+            # 记账日期：accdate 为纯日期列（无时间部分），用 <= 结束日即可
+            {"key": "accdate", "label": "记账日期", "label_en": "Accounting Date",
+             "type": "daterange", "column": "t1.accdate"},
+            {"key": "shopids", "label": "机构", "label_en": "Shop",
+             "type": "dict", "column": "t1.shopid", "dict": "shop"},
+            {"key": "gdid", "label": "商品编码", "label_en": "Product Code",
+             "type": "text", "column": "t1.gdid"},
+            {"key": "instkno", "label": "入库单号", "label_en": "Inbound No.",
+             "type": "text", "column": "t1.instkno"},
+        ],
+        "columns": [
+            {"prop": "accdate", "label": "记账日期", "label_en": "Accounting Date",
+             "width": 110, "align": "center", "fmt": "date"},
+            {"prop": "shopid", "label": "机构编码", "label_en": "Shop ID", "width": 100},
+            {"prop": "shopname", "label": "机构名称", "label_en": "Shop Name", "width": 160},
+            {"prop": "placeid", "label": "存货地", "label_en": "Place ID", "width": 100},
+            {"prop": "gdid", "label": "商品编码", "label_en": "Product Code", "width": 120},
+            {"prop": "gdname", "label": "商品名称", "label_en": "Product Name", "width": 200},
+            {"prop": "categoryid", "label": "类别", "label_en": "Category", "width": 110},
+            {"prop": "brandid", "label": "品牌", "label_en": "Brand", "width": 100},
+            {"prop": "venderid", "label": "供应商", "label_en": "Supplier", "width": 110},
+            {"prop": "directflag", "label": "直发标志", "label_en": "Direct Flag", "width": 100},
+            {"prop": "qty", "label": "数量", "label_en": "Qty",
+             "width": 110, "align": "right", "fmt": "qty"},
+            {"prop": "closeqty", "label": "结存数量", "label_en": "Closing Qty",
+             "width": 110, "align": "right", "fmt": "qty"},
+            {"prop": "shoptype", "label": "机构业态", "label_en": "Shop Type", "width": 100},
+            {"prop": "snote", "label": "备注", "label_en": "Remark", "width": 180},
+            {"prop": "instkno", "label": "入库单号", "label_en": "Inbound No.", "width": 150},
+            {"prop": "stime", "label": "入库时间", "label_en": "Inbound Time", "width": 160},
+            {"prop": "acccurrency", "label": "结算币种", "label_en": "Currency", "width": 100},
+        ],
+        # 表格合计行：对全部匹配记录求和（不只是当前页）
+        "summary": [
+            {"prop": "qty", "label": "数量合计", "label_en": "Total Qty", "fmt": "qty"},
+            {"prop": "closeqty", "label": "结存数量合计", "label_en": "Total Closing Qty", "fmt": "qty"},
+        ],
     },
     "slow-moving": {
         "name": "呆滞库存查询", "name_en": "Slow-moving Inventory",
@@ -789,6 +860,12 @@ def _enrich_rows(code: str, rows: List[Dict[str, Any]]) -> None:
         enrich_inventory_rows(rows)
     elif code == "in-transit":
         enrich_transit_rows(rows)
+    elif code == "inventory-ledger":
+        # SQL 里只有 shopid，机构名称按映射补齐（与在途库存同一套缓存）
+        if rows:
+            shop_map = _load_shop_name_map()
+            for r in rows:
+                r["shopname"] = shop_map.get(str(r.get("shopid") or "").strip(), "")
 
 
 def _summary_of(defn: Dict[str, Any], sql: str, values: list) -> List[Dict[str, Any]]:

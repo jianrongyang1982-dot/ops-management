@@ -90,11 +90,12 @@ const routes = [
       { path: 'master/place', name: 'MasterPlace', component: MasterPlace },
       { path: 'order/purchase-query', name: 'PurchaseOrderQuery', component: PurchaseOrderQuery },
       // 报表模块：统一使用配置驱动的通用查询组件
-      { path: 'report/inventory', name: 'ReportInventory', component: ReportQuery },
-      { path: 'report/in-transit', name: 'ReportInTransit', component: ReportQuery },
-      { path: 'report/inventory-ledger', name: 'ReportInventoryLedger', component: ReportQuery },
-      { path: 'report/slow-moving', name: 'ReportSlowMoving', component: ReportQuery },
-      { path: 'report/category-inventory', name: 'ReportCategoryInventory', component: ReportQuery },
+      // 库存相关 5 个报表已迁至 inventory 模块（见下方 inventory/*），这里保留旧地址重定向
+      { path: 'report/inventory', redirect: '/inventory/inventory' },
+      { path: 'report/in-transit', redirect: '/inventory/in-transit' },
+      { path: 'report/inventory-ledger', redirect: '/inventory/inventory-ledger' },
+      { path: 'report/slow-moving', redirect: '/inventory/slow-moving' },
+      { path: 'report/category-inventory', redirect: '/inventory/category-inventory' },
       { path: 'report/purchase-order', name: 'ReportPurchaseOrder', component: ReportQuery },
       { path: 'report/container-acceptance', name: 'ReportContainerAcceptance', component: ReportQuery },
       { path: 'report/shipping-notice', name: 'ReportShippingNotice', component: ReportQuery },
@@ -102,6 +103,13 @@ const routes = [
       { path: 'report/return-notice', name: 'ReportReturnNotice', component: ReportQuery },
       { path: 'report/return-tracking', name: 'ReportReturnTracking', component: ReportQuery },
       { path: 'report/product-tracking', name: 'ReportProductTracking', component: ReportQuery },
+      // 库存模块：由报表模块迁出，代码统一用通用查询组件
+      // 注意：ReportQuery 用「路径第二段」推断报表编码，因此第二段必须等于报表 code
+      { path: 'inventory/inventory', name: 'InventoryQuery', component: ReportQuery },
+      { path: 'inventory/in-transit', name: 'InventoryInTransit', component: ReportQuery },
+      { path: 'inventory/inventory-ledger', name: 'InventoryLedger', component: ReportQuery },
+      { path: 'inventory/slow-moving', name: 'InventorySlowMoving', component: ReportQuery },
+      { path: 'inventory/category-inventory', name: 'InventoryCategoryInventory', component: ReportQuery },
     ],
   },
 ]

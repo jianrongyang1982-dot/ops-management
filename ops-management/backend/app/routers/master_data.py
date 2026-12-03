@@ -9,7 +9,7 @@ from typing import Dict
 from fastapi import APIRouter, Depends, Request
 
 from app.core.auth import get_current_user
-from app.services.master_data import master_data_service as svc
+from app.services import master_data as svc
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/master-data", tags=["主数据"])
