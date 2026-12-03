@@ -51,6 +51,7 @@ export const ar = {
     fullscreen: 'ملء الشاشة',
     theme: 'تبديل السمة',
     noMenuFound: 'لم يتم العثور على قائمة مطابقة',
+    pageMissing: 'لا توجد صفحة مهيأة لهذه القائمة',
     tabOptions: 'خيارات التبويب',
     closeAllTabs: 'إغلاق الكل',
     closeOtherTabs: 'إغلاق الأخرى',

@@ -63,6 +63,7 @@ import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, Refresh, RefreshRight, Lock } from '@element-plus/icons-vue'
 import api from '../../api'
+import { queryMaster, ConditionBuilder } from '../../api/masterQuery'
 
 const { t, te } = useI18n()
 
@@ -93,12 +94,12 @@ async function loadColumns() {
 async function loadData() {
   loading.value = true
   try {
-    const params: any = { page: page.value, page_size: pageSize.value }
-    if (keyword.value.trim()) params.keyword = keyword.value.trim()
-    const res: any = await api.get('/master-data/place/query', { params })
-    rows.value = res.items || []
-    total.value = res.total || 0
-    if (!columns.value.length && res.columns) columns.value = res.columns
+    const cond = new ConditionBuilder()
+    cond.add('keyword', 'eq', keyword.value.trim())
+    const res = await queryMaster('place', page.value, pageSize.value, cond.build())
+    rows.value = res.pageData
+    total.value = res.total
+    if (!columns.value.length && res.columns.length) columns.value = res.columns
   } catch { rows.value = []; total.value = 0 }
   finally { loading.value = false }
 }

@@ -77,6 +77,18 @@ export const useAppStore = defineStore('app', () => {
   const primaryColor = ref(localStorage.getItem('primaryColor') || '#409eff')
   const settings = ref<UiSettings>(loadSettings())
 
+  /**
+   * 当前显示的菜单路径（如 /inventory/in-transit）。
+   *
+   * 地址栏固定为 #/page，菜单切换不走路由，所以需要一个共享状态告诉
+   * 各业务页面「我现在是哪个菜单」——ReportQuery 用它推导报表编码就是典型场景。
+   */
+  const activePath = ref<string>('/page')
+
+  function setActivePath(path: string) {
+    activePath.value = path || '/page'
+  }
+
   function setLang(value: LangCode) {
     lang.value = value
     localStorage.setItem('lang', value)
@@ -131,6 +143,7 @@ export const useAppStore = defineStore('app', () => {
 
   return {
     lang, theme, sidebarCollapsed, primaryColor, settings,
+    activePath, setActivePath,
     setLang, setTheme, resolveThemeMode, toggleSidebar, setPrimaryColor,
     saveSettings, applyPreferences,
   }

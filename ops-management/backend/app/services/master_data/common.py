@@ -333,16 +333,138 @@ def _build_where(entity: str, params: Dict[str, Any], raw_cols: List[Dict[str, A
 
     raw_filters = params.get("filters")
     if raw_filters:
-        try:
-            filters = json.loads(raw_filters) if isinstance(raw_filters, str) else raw_filters
-        except (ValueError, TypeError):
-            filters = {}
-        for k, v in (filters or {}).items():
-            if k in field_names and v not in (None, ""):
+        if isinstance(raw_filters, str):
+            try:
+                raw_filters = json.loads(raw_filters)
+            except (ValueError, TypeError):
+                raw_filters = {}
+        for k, v in (raw_filters or {}).items():
+            if v in (None, ""):
+                continue
+            # condition 传入的精确匹配：字段名必须是真实列
+            if k in field_names:
                 clauses.append(f"`{k}` = %s")
                 args.append(v)
+            # condition 传入的模糊匹配：xxx__like 后缀
+            elif k.endswith("__like"):
+                fld = k[:-6]
+                if fld in field_names:
+                    clauses.append(f"`{fld}` LIKE %s")
+                    args.append(f"%{v}%")
+
+    # condition 传入的多值匹配（operation=in）
+    in_map = params.get("_in") or {}
+    for k, vals in in_map.items():
+        if k not in field_names or not isinstance(vals, (list, tuple)) or not vals:
+            continue
+        clauses.append("`%s` IN (%s)" % (k, ", ".join(["%s"] * len(vals))))
+        args.extend(list(vals))
 
     return (" AND ".join(clauses), tuple(args))
+
+
+# ---------------------------------------------------------------------------
+# condition 解析（POST JSON body 格式，对齐集团中台 /api/msc-gls/privatePara/search）
+# ---------------------------------------------------------------------------
+# 请求体：
+#   { "pageNo": 1, "pageSize": 50,
+#     "condition": [ { "field": "keyword", "operation": "eq", "value": "MMS" } ] }
+#
+# operation 语义：
+#   eq      文本字段按模糊匹配（与原 keyword 语义一致）；非文本字段按精确匹配
+#   like    显式模糊匹配
+#   in      多值匹配（value 为数组）
+#   tree    树节点过滤（转交实体自身的节点钩子处理）
+#   exact   精确匹配
+#
+# field 允许两类：
+#   1) 实体查询参数名（keyword / code_kw / name_kw / barcode_kw / greenlabel_kw /
+#      style_no_kw / color_no_kw / cat_node / node_key / scope / filters）
+#   2) 真实表字段名（自动转成 filters 的精确/模糊匹配）
+#
+# 未识别的 field 一律忽略，保证前端传错参数不会导致 500。
+
+# condition 中可直接映射到查询参数名的字段（其余视为真实表字段）
+CONDITION_PARAM_FIELDS = {
+    "keyword", "code_kw", "name_kw", "barcode_kw", "greenlabel_kw",
+    "style_no_kw", "color_no_kw", "cat_node", "node_key", "scope",
+}
+
+# 树节点 / 作用域类参数：值原样转交实体 where 钩子
+_TREE_PARAM_FIELDS = {"cat_node", "node_key", "scope"}
+
+
+def _as_text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    return str(value).strip()
+
+
+def normalize_condition(body: Dict[str, Any]) -> Tuple[int, int, Dict[str, Any]]:
+    """
+    把 POST JSON body 规范化为 (page, page_size, params)。
+
+    params 与旧版 GET 查询参数同构，因此 _build_where 无需改动。
+    """
+    body = body or {}
+    try:
+        page = max(1, int(body.get("pageNo") or body.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        page_size = min(500, max(1, int(body.get("pageSize") or body.get("page_size") or 50)))
+    except (TypeError, ValueError):
+        page_size = 50
+
+    params: Dict[str, Any] = {}
+    filters: Dict[str, Any] = {}
+    conditions = body.get("condition")
+    if isinstance(conditions, str):
+        try:
+            conditions = json.loads(conditions)
+        except (ValueError, TypeError):
+            conditions = []
+    if not isinstance(conditions, list):
+        conditions = []
+
+    for cond in conditions:
+        if not isinstance(cond, dict):
+            continue
+        field = _as_text(cond.get("field"))
+        if not field:
+            continue
+        op = (_as_text(cond.get("operation")) or "eq").lower()
+        value = cond.get("value")
+        # 空值直接忽略，避免拼出 `field = ''` 的无效条件
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if isinstance(value, list) and not value:
+            continue
+
+        # 树节点 / 作用域：原样转交实体钩子
+        if field in _TREE_PARAM_FIELDS:
+            params[field] = value
+            continue
+
+        # 语义化参数名（keyword / code_kw / name_kw ...）：值原样转交，
+        # 模糊还是等值由实体 _build_where 决定，与旧 GET 查询行为完全一致。
+        if field in CONDITION_PARAM_FIELDS:
+            params[field] = value
+            continue
+
+        # 真实表字段：in -> IN 列表，like -> LIKE %v%，其余（eq/exact）-> 等值
+        if op == "in" and isinstance(value, list):
+            params.setdefault("_in", {})[field] = value
+        elif op == "like":
+            filters[field + "__like"] = value
+        else:
+            filters[field] = value
+
+    if filters:
+        params["filters"] = filters
+    return page, page_size, params
 
 
 # ---------------------------------------------------------------------------
@@ -522,6 +644,32 @@ def _module_of(entity: str) -> Dict[str, Any]:
 def query(entity: str, params: Dict[str, Any], page: int = 1, page_size: int = 50) -> Dict[str, Any]:
     """分页查询主数据 —— 按实体分发到各实体模块。"""
     return _module_of(entity)["query"](params, page, page_size)
+
+
+def query_body(entity: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    POST JSON body 查询（对齐集团中台 /api/msc-gls/privatePara/search 约定）。
+
+    请求体：{pageNo, pageSize, condition: [{field, operation, value}]}
+    返回：  {returncode: "0", data: {pageNo, pageSize, pageCount, total, pageData, columns}}
+    """
+    page, page_size, params = normalize_condition(body)
+    result = query(entity, params, page, page_size)
+    total = int(result.get("total") or 0)
+    page_count = (total + page_size - 1) // page_size if page_size else 0
+    return {
+        "returncode": "0",
+        "data": {
+            "pageNo": result.get("page", page),
+            "pageSize": result.get("page_size", page_size),
+            "pageCount": page_count,
+            "total": total,
+            "pageData": result.get("items") or [],
+            # columns 随结果一并返回，前端不再需要单独请求 /columns
+            "columns": result.get("columns") or [],
+        },
+        "now": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
 
 
 def get_row(entity: str, pk_field: str, pk_value: Any) -> Optional[Dict[str, Any]]:

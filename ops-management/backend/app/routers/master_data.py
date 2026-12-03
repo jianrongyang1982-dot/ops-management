@@ -7,12 +7,29 @@ import logging
 from typing import Dict
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 
 from app.core.auth import get_current_user
 from app.services import master_data as svc
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/master-data", tags=["主数据"])
+
+
+class ConditionItem(BaseModel):
+    """单个查询条件（对齐集团中台 privatePara/search 的 condition 格式）。"""
+
+    field: str = Field(default="", description="查询参数名或真实表字段名")
+    operation: str = Field(default="eq", description="eq / like / in / exact / tree")
+    value: object = Field(default=None, description="条件值，operation=in 时为数组")
+
+
+class QueryBody(BaseModel):
+    """POST 查询请求体。"""
+
+    pageNo: int = Field(default=1, alias="pageNo", ge=1)
+    pageSize: int = Field(default=50, alias="pageSize", ge=1, le=500)
+    condition: list[ConditionItem] = Field(default_factory=list)
 
 
 def _params(request: Request) -> Dict[str, object]:
@@ -23,6 +40,33 @@ def _params(request: Request) -> Dict[str, object]:
             continue
         data[key] = value
     return data
+
+
+@router.post("/{entity}/query")
+def api_query_post(entity: str, body: QueryBody, current_user: dict = Depends(get_current_user)):
+    """POST 分页查询主数据（只读）。
+
+    请求体：{pageNo, pageSize, condition: [{field, operation, value}]}
+    返回：  {returncode: "0", data: {pageNo, pageSize, pageCount, total, pageData, columns}}
+    """
+    try:
+        payload = body.model_dump(by_alias=True)
+        return svc.query_body(entity, payload)
+    except ValueError as exc:
+        return {
+            "returncode": "1",
+            "data": {"pageNo": 1, "pageSize": 0, "pageCount": 0, "total": 0,
+                     "pageData": [], "columns": []},
+            "error": str(exc),
+        }
+    except Exception as exc:
+        logger.exception("主数据查询失败 entity=%s: %s", entity, exc)
+        return {
+            "returncode": "1",
+            "data": {"pageNo": 1, "pageSize": 0, "pageCount": 0, "total": 0,
+                     "pageData": [], "columns": []},
+            "error": str(exc),
+        }
 
 
 @router.get("/{entity}/columns")

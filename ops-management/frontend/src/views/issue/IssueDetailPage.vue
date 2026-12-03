@@ -146,16 +146,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Upload, ArrowLeft } from '@element-plus/icons-vue'
 import { useUserStore } from '../../stores/user'
 import AttachmentViewer from '../../components/AttachmentViewer.vue'
 import api from '../../api'
+import { navigate } from '../../utils/navigate'
 
 const { t } = useI18n()
-const route = useRoute()
-const router = useRouter()
 const userStore = useUserStore()
 
 interface Handler { usercode: string; accountname?: string }
@@ -167,7 +165,11 @@ const opContent = ref('')
 const handlers = ref<Handler[]>([])
 const role = ref<Record<string, any>>({})
 
-const issueId = computed(() => Number(route.params.id) || 0)
+/**
+ * 工单 id 由 Home 通过 route-params 传入（地址栏固定为 #/page，不再有路由参数）。
+ */
+const props = defineProps<{ routeParams?: Record<string, string> }>()
+const issueId = computed(() => Number(props.routeParams?.id) || 0)
 
 const isItAdmin = computed(() => !!role.value?.is_it_admin)
 const isAssignee = computed(() => !!detail.value?.assignee && detail.value.assignee === role.value?.usercode)
@@ -181,7 +183,7 @@ const canOperate = computed(() => {
 const uploadUrl = computed(() => `/api/issue/upload`)
 const uploadHeaders = computed(() => ({ Authorization: `Bearer ${userStore.token}` }))
 
-function goBack() { router.back() }
+function goBack() { navigate('/issue/my') }
 
 function priorityTag(p: number) { return ({ 1: 'danger', 2: 'warning', 3: 'primary', 4: 'info' } as Record<number, string>)[p] || 'info' }
 function statusTag(s: number) { return ({ 1: 'warning', 2: 'primary', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info' } as Record<number, string>)[s] || 'info' }

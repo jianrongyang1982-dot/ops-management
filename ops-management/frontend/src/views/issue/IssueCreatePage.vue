@@ -4,7 +4,7 @@
       <template #header>
         <div class="page-head">
           <div class="page-title">
-            <el-button link @click="$router.back()"><el-icon><ArrowLeft /></el-icon> {{ t('common.cancel') }}</el-button>
+            <el-button link @click="goBack()"><el-icon><ArrowLeft /></el-icon> {{ t('common.cancel') }}</el-button>
             <span>{{ t('issue.createTitle') }}</span>
           </div>
         </div>
@@ -76,7 +76,7 @@
 
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="submit">{{ t('common.save') }}</el-button>
-          <el-button @click="$router.back()">{{ t('common.cancel') }}</el-button>
+          <el-button @click="goBack()">{{ t('common.cancel') }}</el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -86,13 +86,12 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Upload, ArrowLeft } from '@element-plus/icons-vue'
 import api from '../../api'
+import { navigate } from '../../utils/navigate'
 
 const { t } = useI18n()
-const router = useRouter()
 const formRef = ref<FormInstance>()
 const saving = ref(false)
 interface UploadItem { name: string; size: number; raw: File }
@@ -127,6 +126,8 @@ watch(() => form.value.issue_type, () => formRef.value?.clearValidate())
 function priorityName(p: number) { return t(`issue.p${p}`) }
 function onExceed() { ElMessage.warning(t('issue.fileLimit')) }
 
+function goBack() { navigate('/issue/my') }
+
 async function submit() {
   const ok = await formRef.value.validate().catch(() => false)
   if (!ok) return
@@ -160,7 +161,7 @@ async function submit() {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
     ElMessage.success(t('issue.created', { no: res.issue_no }))
-    router.push('/issue/my')
+    navigate('/issue/my')
   } finally {
     saving.value = false
   }

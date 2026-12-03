@@ -159,7 +159,8 @@ async function handleLogin() {
     if (remember.value) localStorage.setItem('loginUsercode', usercode)
     else localStorage.removeItem('loginUsercode')
     ElMessage.success(t('login.success'))
-    router.push('/')
+    // 登录后直接进首页；hash 模式下地址栏固定为 #/page，后续点菜单不再改地址
+    router.replace('/page')
   } catch (e) {
     // 拦截器已提示错误
   } finally {

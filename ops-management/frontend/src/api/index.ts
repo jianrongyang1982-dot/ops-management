@@ -9,9 +9,80 @@ const instance: AxiosInstance = axios.create({
   timeout: 300000,
 })
 
+// ---------------------------------------------------------------------------
+// 令牌
+// ---------------------------------------------------------------------------
+const TOKEN_KEY = 'token'
+// 登出跳转去重：并发 401 只提示/跳转一次
+let kickedOut = false
+
+/** 统一读取令牌：localStorage 为唯一真源，pinia store 同源写入，避免刷新后丢失。 */
+function readToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function writeToken(token: string) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch { /* 隐私模式等场景忽略 */ }
+}
+
+/** 当前令牌（供其它模块读取，避免各自写 localStorage 键名） */
+export function getToken(): string {
+  return readToken()
+}
+
+export function setToken(token: string) {
+  // 重新登录成功后解除「已登出」标记，否则同一会话再次掉线不会跳转
+  if (token) kickedOut = false
+  writeToken(token)
+}
+
+export function clearToken() {
+  writeToken('')
+}
+
+/** 登录页地址：hash 模式下同样是 /login，路由会自动拼成 #/login */
+const LOGIN_PATH = '/login'
+const API_AUTH = '/auth'
+
+interface RetryConfig extends AxiosRequestConfig {
+  _retried?: boolean
+}
+
+// 会话续期去重：并发多个 401 只触发一次续期
+let renewing: Promise<boolean> | null = null
+
+async function renewSession(): Promise<boolean> {
+  if (renewing) return renewing
+  renewing = (async () => {
+    try {
+      // 后端用同一令牌续签，成功后整体替换本地令牌
+      const res: any = await instance.post(`${API_AUTH}/refresh`, null, { _retried: true } as RetryConfig)
+      const next = res?.access_token || res?.token || ''
+      if (!next) return false
+      writeToken(next)
+      return true
+    } catch {
+      return false
+    } finally {
+      renewing = null
+    }
+  })()
+  return renewing
+}
+
 instance.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  const token = readToken()
+  if (token) {
+    // 覆盖而不是追加，避免重复触发时出现两个 Authorization 头
+    config.headers.Authorization = `Bearer ${token}`
+  }
   // 告知后端当前语言，便于返回对应语言的文案（状态/星期等）
   const lang = currentLocale()
   config.headers['Accept-Language'] = lang === 'zhCN' ? 'zh-CN' : (lang === 'ar' ? 'ar' : 'en-US')
@@ -53,15 +124,33 @@ instance.interceptors.request.use((config) => {
 
 instance.interceptors.response.use(
   (res) => res.data,
-  (err) => {
+  async (err) => {
     const status = err.response?.status
     const detail = err.response?.data?.detail
     const url = String(err.config?.url || '')
-    const isLogin = url.includes('/auth/login')
+    const isLogin = url.includes(`${API_AUTH}/login`)
+    const isRefresh = url.includes(`${API_AUTH}/refresh`)
+    const cfg = (err.config || {}) as RetryConfig
+
+    // 401：先把令牌静默续期重试一次，避免用户操作中途被踢回登录页
+    if (status === 401 && !isLogin && !isRefresh && !cfg._retried) {
+      cfg._retried = true
+      const ok = await renewSession()
+      if (ok) {
+        cfg.headers = { ...(cfg.headers || {}), Authorization: `Bearer ${readToken()}` }
+        return instance.request(cfg)
+      }
+    }
+
     if (status === 401 && !isLogin) {
-      localStorage.removeItem('token')
-      router.push('/login')
-      ElMessage.error((i18n.global as any).t('home.sessionExpired'))
+      clearToken()
+      try { localStorage.removeItem('user') } catch { /* ignore */ }
+      // 并发请求同时 401 时只提示并跳转一次
+      if (!kickedOut) {
+        kickedOut = true
+        if (router.currentRoute.value.path !== LOGIN_PATH) router.replace(LOGIN_PATH)
+        ElMessage.error((i18n.global as any).t('home.sessionExpired'))
+      }
     } else {
       ElMessage.error(typeof detail === 'string' ? detail : (err.message || (i18n.global as any).t('common.tip')))
     }

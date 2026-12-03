@@ -152,6 +152,7 @@ import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, Refresh, RefreshRight, Lock, Folder, Files } from '@element-plus/icons-vue'
 import api from '../../api'
+import { queryMaster, ConditionBuilder } from '../../api/masterQuery'
 
 const { t, te } = useI18n()
 
@@ -161,7 +162,7 @@ function colLabel(c: Column): string {
   return te(key) ? t(key) : (c.label || c.field)
 }
 
-interface Column { field: string; label: string; type: string; key: string, table?: string }
+interface Column { field: string; label: string; type: string; key: string, table?: string, format?: string }
 interface TreeNode { id: string; name: string; parent_id: string; count?: number; children?: TreeNode[] }
 
 const columns = ref<Column[]>([])
@@ -311,24 +312,19 @@ async function loadColumns() {
 async function loadData() {
   loading.value = true
   try {
-    const params: any = { page: page.value, page_size: pageSize.value }
-    if (keyword.value.trim()) params.keyword = keyword.value.trim()
-    if (barcodeKw.value.trim()) {
-      // goods 表的条码字段为 gdbarcode，后端按此字段做模糊匹配
-      params.barcode_kw = barcodeKw.value.trim()
-    }
-    if (subBrandKw.value.trim()) params.greenlabel_kw = subBrandKw.value.trim()
-    if (styleNoKw.value.trim()) params.style_no_kw = styleNoKw.value.trim()
-    if (colorNoKw.value.trim()) params.color_no_kw = colorNoKw.value.trim()
-    const filters: Record<string, string> = {}
-    if (filterBrand.value) filters.brandid = filterBrand.value
-    if (filterStatus.value) filters.gdstatus = filterStatus.value
-    if (Object.keys(filters).length) params.filters = JSON.stringify(filters)
-    if (catNode.value) params.cat_node = catNode.value.id
-    const res: any = await api.get('/master-data/goods/query', { params })
-    rows.value = res.items || []
-    total.value = res.total || 0
-    if (!columns.value.length && res.columns) columns.value = res.columns
+    const cond = new ConditionBuilder()
+    cond.add('keyword', 'eq', keyword.value.trim())
+    // goods 表的条码字段为 gdbarcode，后端按此字段做模糊匹配
+    cond.add('barcode_kw', 'eq', barcodeKw.value.trim())
+    cond.add('greenlabel_kw', 'eq', subBrandKw.value.trim())
+    cond.add('style_no_kw', 'eq', styleNoKw.value.trim())
+    cond.add('color_no_kw', 'eq', colorNoKw.value.trim())
+    cond.addFilters({ brandid: filterBrand.value, gdstatus: filterStatus.value })
+    if (catNode.value) cond.add('cat_node', 'tree', catNode.value.id)
+    const res = await queryMaster('goods', page.value, pageSize.value, cond.build())
+    rows.value = res.pageData
+    total.value = res.total
+    if (!columns.value.length && res.columns.length) columns.value = res.columns
   } catch { rows.value = []; total.value = 0 }
   finally { loading.value = false }
 }
@@ -347,13 +343,13 @@ async function loadBarcodeCols() {
 async function loadBarcode(row: any) {
   barcodeLoading.value = true
   try {
-    const params: any = { page: 1, page_size: 200 }
+    const cond = new ConditionBuilder()
     if (barcodeLinkField.value && row[barcodeLinkField.value] !== undefined) {
-      params.filters = JSON.stringify({ [barcodeLinkField.value]: row[barcodeLinkField.value] })
+      cond.add(barcodeLinkField.value, 'exact', row[barcodeLinkField.value])
     }
-    const res: any = await api.get('/master-data/barcode/query', { params })
-    barcodeRows.value = res.items || []
-    if (!barcodeColumns.value.length && res.columns) barcodeColumns.value = res.columns
+    const res = await queryMaster('barcode', 1, 200, cond.build())
+    barcodeRows.value = res.pageData
+    if (!barcodeColumns.value.length && res.columns.length) barcodeColumns.value = res.columns
   } catch { barcodeRows.value = [] }
   finally { barcodeLoading.value = false }
 }

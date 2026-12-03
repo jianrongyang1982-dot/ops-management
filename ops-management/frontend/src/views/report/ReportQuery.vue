@@ -245,14 +245,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 import { InfoFilled, Search, RefreshRight, Refresh, Download, Close, Files } from '@element-plus/icons-vue'
 import api from '../../api'
 import { currentLocale, localeRef } from '../../i18n'
+import { useAppStore } from '../../stores/app'
 import CollapsibleSidePanel from '../../components/CollapsibleSidePanel.vue'
 
 const { t } = useI18n()
-const route = useRoute()
+const appStore = useAppStore()
 
 interface Filter { key: string; label: string; type: string; dict?: string; options?: { label: string; value: string }[] }
 interface Column { prop: string; label: string; width?: number; align?: string; fmt?: string }
@@ -352,8 +352,13 @@ const dictDialog = ref({
   loading: false,
 })
 
-// 从路由路径推断报表 code：取路径第二段，如 /report/in-transit、/inventory/in-transit -> in-transit
-const code = computed(() => (route.path.split('/').filter(Boolean)[1] || ''))
+/**
+ * 报表编码来源：取当前菜单路径的第二段。
+ * 地址栏固定为 #/page 后不再有 route.path，改用 appStore.activePath：
+ *   /inventory/in-transit  -> in-transit
+ *   /report/purchase-order -> purchase-order
+ */
+const code = computed(() => (appStore.activePath.split('/').filter(Boolean)[1] || ''))
 const config = computed<Config>(() =>
   configs.value.find((c) => c.code === code.value) ||
   { code: code.value, name: '', tip: '', ready: false, filters: [], columns: [], tabs: [], summary: [] }
@@ -742,7 +747,8 @@ function exportCsv() {
     })
 }
 
-watch(() => route.path, () => {
+// 切换报表（菜单切换不再走路由）：重置查询条件与结果，只加载配置与字典
+watch(code, () => {
   resetQuery()
   leftOpen.value = false
   page.value = 1

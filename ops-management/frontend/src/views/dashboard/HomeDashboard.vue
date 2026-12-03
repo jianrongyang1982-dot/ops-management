@@ -28,14 +28,13 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { Star, Setting } from '@element-plus/icons-vue'
 import api from '../../api'
 import FavoriteConfig from '../../components/FavoriteConfig.vue'
 import { menuIcon } from '../../utils/menuIcons'
+import { navigate } from '../../utils/navigate'
 
 const { t, locale } = useI18n()
-const router = useRouter()
 const loading = ref(false)
 const items = ref([])
 const configVisible = ref(false)
@@ -53,7 +52,7 @@ async function loadFavorites() {
 }
 
 function openMenu(m) {
-  if (m.path) router.push(m.path)
+  if (m.path) navigate(m.path)
 }
 
 onMounted(() => {

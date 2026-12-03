@@ -47,6 +47,7 @@ common.register_labels({
 # ---------------------------------------------------------------------------
 get_columns = common.get_columns
 query = common.query
+query_body = common.query_body
 get_row = common.get_row
 registered_entities = common.registered_entities
 
@@ -58,6 +59,7 @@ category_tree = category.category_tree
 __all__ = [
     "get_columns",
     "query",
+    "query_body",
     "get_row",
     "registered_entities",
     "shop_lookups",

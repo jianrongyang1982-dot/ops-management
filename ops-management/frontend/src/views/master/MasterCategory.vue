@@ -84,6 +84,7 @@ import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, Refresh, RefreshRight, Folder, Lock } from '@element-plus/icons-vue'
 import api from '../../api'
+import { queryMaster, ConditionBuilder } from '../../api/masterQuery'
 
 const { t, te } = useI18n()
 
@@ -172,14 +173,14 @@ async function loadTree() {
 async function loadData() {
   loading.value = true
   try {
-    const params: any = { page: page.value, page_size: pageSize.value }
-    if (keyword.value.trim()) params.keyword = keyword.value.trim()
+    const cond = new ConditionBuilder()
+    cond.add('keyword', 'eq', keyword.value.trim())
     // 点击树节点时显示该节点及其所有子孙类别
-    if (selectedNode.value) params.cat_node = selectedNode.value.id
-    const res: any = await api.get('/master-data/category/query', { params })
-    rows.value = res.items || []
-    total.value = res.total || 0
-    if (!columns.value.length && res.columns) columns.value = res.columns
+    if (selectedNode.value) cond.add('cat_node', 'tree', selectedNode.value.id)
+    const res = await queryMaster('category', page.value, pageSize.value, cond.build())
+    rows.value = res.pageData
+    total.value = res.total
+    if (!columns.value.length && res.columns.length) columns.value = res.columns
   } catch { rows.value = []; total.value = 0 }
   finally { loading.value = false }
 }

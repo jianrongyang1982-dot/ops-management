@@ -54,6 +54,26 @@ def login(payload: LoginIn, request: Request):
     )
 
 
+@router.post(f"{settings.API_PREFIX}/auth/refresh")
+def refresh_token(current_user: dict = Depends(get_current_user)):
+    """静默续期：用当前有效令牌换一个新的同身份令牌。
+
+    前端在收到 401 时会先调本接口重试一次，避免用户操作中途被踢回登录页。
+    注意本接口依赖 get_current_user，令牌已过期时仍会返回 401（由前端跳登录）。
+    """
+    token = create_access_token({
+        "sub": current_user.get("usercode"),
+        "accountname": current_user.get("accountname"),
+        "account_id": current_user.get("account_id"),
+    })
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "usercode": current_user.get("usercode"),
+        "accountname": current_user.get("accountname"),
+    }
+
+
 def _client_ip(request: Request) -> str:
     """取真实客户端 IP：优先 X-Forwarded-For（Nginx 反代场景）。"""
     forwarded = request.headers.get("x-forwarded-for", "")

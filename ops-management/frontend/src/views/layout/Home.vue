@@ -5,14 +5,14 @@
         <img :src="westlakeLogo" alt="WEST LAKE" class="logo-img" :class="{ collapsed: appStore.sidebarCollapsed }" />
       </div>
       <div v-loading="menuLoading" class="sidebar-menu">
-        <!-- 垂直布局：完整树形菜单 -->
+        <!-- 垂直布局：完整树形菜单。注意不能加 router 属性：那会推路由改地址 -->
         <el-menu
           v-if="layoutMode === 'vertical'"
           :default-active="activeMenu"
           :default-openeds="openGroups"
           :collapse="appStore.sidebarCollapsed"
           :collapse-transition="false"
-          router
+          @select="onMenuSelect"
           background-color="transparent"
           :text-color="appStore.theme === 'dark' ? '#cfd3dc' : '#4d5057'"
           active-text-color="var(--el-color-primary)"
@@ -36,7 +36,7 @@
           :default-active="activeMenu"
           :collapse="appStore.sidebarCollapsed"
           :collapse-transition="false"
-          router
+          @select="onMenuSelect"
           background-color="transparent"
           :text-color="appStore.theme === 'dark' ? '#cfd3dc' : '#4d5057'"
           active-text-color="var(--el-color-primary)"
@@ -59,13 +59,13 @@
           <div class="dual-children">
             <template v-if="currentGroupMenus.length">
               <div v-for="m in currentGroupMenus" :key="m.code"
-                class="dual-child" :class="{ active: route.path === m.path }"
-                @click="router.push(m.path)">
+                class="dual-child" :class="{ active: activePath === m.path }"
+                @click="goPage(m.path)">
                 <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
               </div>
             </template>
             <div v-else class="dual-child flat" v-for="m in flatMenus" :key="m.code"
-              :class="{ active: route.path === m.path }" @click="router.push(m.path)">
+              :class="{ active: activePath === m.path }" @click="goPage(m.path)">
               <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
             </div>
           </div>
@@ -84,11 +84,11 @@
         </div>
         <el-menu
           class="top-el-menu" mode="horizontal" :default-active="activeMenu"
-          router background-color="transparent"
+          @select="onMenuSelect" background-color="transparent"
           :text-color="appStore.theme === 'dark' ? '#cfd3dc' : '#4d5057'"
           active-text-color="var(--el-color-primary)"
         >
-          <el-menu-item index="/home">{{ t('home.homeTab') }}</el-menu-item>
+          <el-menu-item :index="HOME_PATH">{{ t('home.homeTab') }}</el-menu-item>
           <el-sub-menu v-for="g in menuGroups" :key="g.code" :index="g.code + '-group'">
             <template #title>{{ groupName(g) }}</template>
             <el-menu-item v-for="m in g.menus" :key="m.code" :index="m.path">{{ menuName(m) }}</el-menu-item>
@@ -125,7 +125,7 @@
             </el-button>
           </el-tooltip>
           <el-breadcrumb v-if="ui.showBreadcrumb" separator="/" class="breadcrumb">
-            <el-breadcrumb-item :to="{ path: HOME_PATH }">{{ t('home.homeTab') }}</el-breadcrumb-item>
+            <el-breadcrumb-item class="breadcrumb-home" @click="goPage(HOME_PATH)">{{ t('home.homeTab') }}</el-breadcrumb-item>
             <el-breadcrumb-item v-if="currentGroup">{{ currentGroup }}</el-breadcrumb-item>
             <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
@@ -138,7 +138,7 @@
             <el-button link class="header-icon-btn" @click="toggleFullscreen"><el-icon><FullScreen /></el-icon></el-button>
           </el-tooltip>
           <el-tooltip :content="t('settings.title')" placement="bottom">
-            <el-button link class="header-icon-btn" @click="router.push('/system/settings')"><el-icon><Setting /></el-icon></el-button>
+            <el-button link class="header-icon-btn" @click="goPage('/system/settings')"><el-icon><Setting /></el-icon></el-button>
           </el-tooltip>
           <el-popover v-if="ui.showNotification" placement="bottom-end" :width="360" trigger="click" @show="loadMessages">
             <template #reference>
@@ -199,7 +199,7 @@
         v-if="ui.showTags"
         :class="'tags-' + ui.tabStyle"
         :items="tagItems"
-        :active="route.path"
+        :active="activePath"
         @change="openTag"
         @close="closeTag"
         @close-all="closeAllTags"
@@ -208,12 +208,23 @@
         :is-favorited="isCurrentFavorited"
         @toggle-favorite="toggleFavorite"
       />
+      <!--
+        内容区：不用 router-view，直接按 activePath 渲染组件。
+        这样点击菜单只切换组件、地址栏完全不动。
+        :key 用路径保证切页时组件重建；viewReloadKey 用于「刷新」按钮强制重挂。
+      -->
       <div class="content">
-        <router-view v-slot="{ Component, route: r }">
-          <keep-alive>
-            <component :is="Component" :key="r.path" />
-          </keep-alive>
-        </router-view>
+        <keep-alive>
+          <component
+            :is="currentView"
+            v-if="currentView"
+            :key="activePath + '#' + viewReloadKey"
+            :route-params="activeParams"
+          />
+        </keep-alive>
+        <div v-if="viewMissing" class="view-missing">
+          <el-empty :description="t('home.pageMissing')" />
+        </div>
       </div>
     </div>
 
@@ -245,6 +256,7 @@ import TagsView from '../../components/TagsView.vue'
 import FavoriteConfig from '../../components/FavoriteConfig.vue'
 import westlakeLogo from '../../assets/westlake-logo.png'
 import { menuIcon } from '../../utils/menuIcons'
+import { HOME_PATH, resolveView, viewParams } from '../../utils/views'
 import api from '../../api'
 import { setLocale, currentLocale } from '../../i18n'
 import { useAppStore } from '../../stores/app'
@@ -255,7 +267,18 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const userStore = useUserStore()
-const activeMenu = computed(() => route.path)
+
+/**
+ * 当前显示的页面路径（内存态）。
+ *
+ * 地址栏固定为 #/page，点击菜单时只改这个值、不再调用 router.push，
+ * 因此地址栏绝对不会变化。标签页、面包屑、菜单高亮、keep-alive 全部以它为准。
+ */
+const activePath = ref<string>(HOME_PATH)
+const activeMenu = computed(() => activePath.value)
+/** 详情页参数（如 /issue/detail/:id 里的 id） */
+const activeParams = ref<Record<string, string>>({})
+
 const user = computed(() => userStore.user)
 const ui = computed(() => appStore.settings as any)
 const progress = ref(0)
@@ -269,7 +292,7 @@ const currentGroupMenus = computed(() => {
   return g ? (g.menus || []) : []
 })
 
-// 顶部进度条：路由切换时的简易加载动画
+// 顶部进度条：切换页面时的简易加载动画
 function runProgress() {
   if (!ui.value.showProgress) return
   progress.value = 10
@@ -277,6 +300,50 @@ function runProgress() {
   const t2 = setTimeout(() => { progress.value = 100 }, 360)
   const t3 = setTimeout(() => { progress.value = 0 }, 560)
   void t1; void t2; void t3
+}
+
+// ---------------------------------------------------------------------------
+// 视图切换（核心）
+// ---------------------------------------------------------------------------
+/** 当前页面组件；未登记的菜单显示「页面不存在」占位 */
+const currentView = computed(() => resolveView(activePath.value))
+const viewMissing = computed(() => !currentView.value)
+
+/**
+ * 切换到某个菜单页面。地址栏不动。
+ * @param path 菜单路径，如 /master/brand
+ */
+function goPage(path: string) {
+  if (!path) return
+  const next = path.startsWith('/') ? path : '/' + path
+  if (next === activePath.value) return
+  activePath.value = next
+  activeParams.value = viewParams(next)
+  appStore.setActivePath(next)
+  runProgress()
+}
+
+/** 记录最后访问的菜单，刷新后还原 */
+function rememberPath(path: string) {
+  try { sessionStorage.setItem('lastMenuPath', path); } catch { /* ignore */ }
+}
+
+/**
+ * el-menu 的 select 回调。
+ * 菜单项的 index 就是菜单路径（如 /master/brand），这里只切内存态，不碰路由。
+ */
+function onMenuSelect(index: string) {
+  if (!index || index.endsWith('-group')) return
+  goPage(index)
+}
+
+/**
+ * 子页面跳转约定：地址栏固定后不能再 router.push（会离开 Home 并丢失目标页）。
+ * 子页面改为派发 window 事件 `app:navigate { path }`，由 Home 统一切换内部视图。
+ */
+function onNavigateEvent(e: Event) {
+  const path = (e as CustomEvent).detail?.path
+  if (typeof path === 'string' && path) goPage(path)
 }
 
 // 与 i18n 同步（兼容仍直接调用 setLocale 的旧代码）
@@ -307,9 +374,9 @@ async function loadMenus() {
     menuGroups.value = groups.filter((g) => (g.menus || []).length > 1)
     flatMenus.value = groups.filter((g) => (g.menus || []).length === 1).map((g) => g.menus[0])
     openGroups.value = menuGroups.value.map((g) => g.code + '-group')
-    // 混合/双列布局默认激活分组：当前路由所在分组，否则第一个
+    // 混合/双列布局默认激活分组：当前页面所在分组，否则第一个
     if (!activeGroup.value || !allMenuGroups.value.some((g) => g.code === activeGroup.value)) {
-      const hit = groups.find((g) => (g.menus || []).some((m) => m.path === route.path))
+      const hit = groups.find((g) => (g.menus || []).some((m) => m.path === activePath.value))
       activeGroup.value = (hit || groups[0])?.code || ''
     }
     syncGroupByRoute()
@@ -323,20 +390,20 @@ async function loadMenus() {
 }
 
 const currentGroup = computed(() => {
-  for (const g of menuGroups.value) if (g.menus.some((m) => m.path === route.path)) return groupName(g)
+  for (const g of menuGroups.value) if (g.menus.some((m) => m.path === activePath.value)) return groupName(g)
   return ''
 })
 
-// 混合/双列布局：根据当前路由同步激活分组
+// 混合/双列布局：根据当前页面同步激活分组
 function syncGroupByRoute() {
-  const hit = allMenuGroups.value.find((g) => (g.menus || []).some((m) => m.path === route.path))
+  const hit = allMenuGroups.value.find((g) => (g.menus || []).some((m) => m.path === activePath.value))
   if (hit) activeGroup.value = hit.code
 }
-// 点击顶部分组：切换激活分组并跳转到该分组第一个菜单
+// 点击顶部分组：切换激活分组并跳到该分组第一个菜单
 function onMixGroupClick(g) {
   activeGroup.value = g.code
   const first = (g.menus || [])[0]
-  if (first && route.path !== first.path) router.push(first.path)
+  if (first) goPage(first.path)
 }
 
 function onSearch() {
@@ -344,12 +411,15 @@ function onSearch() {
   if (!k) return
   const all = [...flatMenus.value, ...menuGroups.value.flatMap((g) => g.menus)]
   const hit = all.find((m) => (m.name || '').toLowerCase().includes(k) || (m.name_en || '').toLowerCase().includes(k) || (m.path || '').toLowerCase().includes(k))
-  if (hit) router.push(hit.path)
+  if (hit) goPage(hit.path)
   else ElMessage.warning(t('home.noMenuFound'))
 }
 
+/** 顶部刷新按钮：只重挂当前页面组件，不改地址 */
+const viewReloadKey = ref(0)
 function refreshPage() {
-  router.replace('/home').then(() => router.replace(route.fullPath))
+  viewReloadKey.value += 1
+  runProgress()
 }
 function toggleFullscreen() {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()
@@ -391,10 +461,36 @@ function titleOf(path) {
   for (const g of menuGroups.value) for (const m of g.menus) if (m.path === path) return menuName(m)
   return t('home.containerTracking')
 }
-const pageTitle = computed(() => titleOf(route.path))
+const pageTitle = computed(() => titleOf(activePath.value))
+
+/**
+ * 初始页面：优先还原上次查看的页面，其次读取 ?to= 兼容旧链接，最后回首页。
+ * 地址栏始终是 #/page（或带 ?to=），不影响后续点击菜单。
+ */
+function resolveInitialPath(): string {
+  // 1) 旧链接兼容：/master/brand -> /page?to=/master/brand
+  const to = route.query.to
+  if (typeof to === 'string' && to.startsWith('/')) {
+    return to
+  }
+  // 2) 刷新还原：记住最后一次点击的菜单
+  let last = ''
+  try { last = sessionStorage.getItem('lastMenuPath') || '' } catch { last = '' }
+  if (last && resolveView(last)) return last
+  return HOME_PATH
+}
+
+function initActivePath() {
+  const path = resolveInitialPath()
+  activePath.value = path
+  activeParams.value = viewParams(path)
+  appStore.setActivePath(path)
+  rememberPath(path)
+  // 清掉 ?to=，避免地址栏残留旧路径参数
+  if (route.query.to) router.replace('/page')
+}
 
 // ---- 顶部多标签页 ----
-const HOME_PATH = '/home'
 const tags = ref([{ path: HOME_PATH, fixed: true }])
 const tagItems = computed(() => tags.value.map((tag) => ({
   path: tag.path,
@@ -402,39 +498,39 @@ const tagItems = computed(() => tags.value.map((tag) => ({
   title: titleOf(tag.path),
 })))
 
-watch(() => route.path, (path) => {
-  if (!path || path === '/login') return
+watch(activePath, (path) => {
+  if (!path) return
   if (!tags.value.some((tag) => tag.path === path)) tags.value.push({ path, fixed: false })
   syncGroupByRoute()
-  runProgress()
-}, { immediate: true })
+  rememberPath(path)
+})
 
 function openTag(path) {
-  if (path !== route.path) router.push(path)
+  if (path) goPage(path)
 }
 function closeTag(path) {
   const idx = tags.value.findIndex((tag) => tag.path === path)
   if (idx < 0 || tags.value[idx].fixed) return
   tags.value.splice(idx, 1)
-  if (route.path === path) {
+  if (activePath.value === path) {
     const next = tags.value[idx - 1] || tags.value[idx]
-    if (next) router.push(next.path)
+    if (next) goPage(next.path)
   }
 }
 function closeAllTags() {
   tags.value = tags.value.filter((tag) => tag.fixed)
-  if (route.path !== HOME_PATH) router.push(HOME_PATH)
+  if (activePath.value !== HOME_PATH) goPage(HOME_PATH)
 }
 function closeOtherTags() {
-  const current = tags.value.find((tag) => tag.path === route.path)
-  tags.value = tags.value.filter((tag) => tag.fixed || tag.path === route.path)
-  if (!tags.value.find((tag) => tag.path === route.path) && current) tags.value.unshift(current)
+  const current = tags.value.find((tag) => tag.path === activePath.value)
+  tags.value = tags.value.filter((tag) => tag.fixed || tag.path === activePath.value)
+  if (!tags.value.find((tag) => tag.path === activePath.value) && current) tags.value.unshift(current)
 }
 
 // ---- 收藏夹配置 / 星标切换 ----
 const favVisible = ref(false)
 const favoriteCodes = ref([])
-const isCurrentFavorited = computed(() => favoriteCodes.value.includes(route.path))
+const isCurrentFavorited = computed(() => favoriteCodes.value.includes(activePath.value))
 
 async function loadFavorites() {
   try {
@@ -445,7 +541,7 @@ async function loadFavorites() {
   }
 }
 async function toggleFavorite() {
-  const code = route.path
+  const code = activePath.value
   if (code === HOME_PATH) return
   const set = new Set(favoriteCodes.value)
   if (set.has(code)) set.delete(code)
@@ -466,8 +562,8 @@ const syncing = ref(false)
 function switchLang(lang: string) { setLocale(lang as any) }
 
 function onUserCommand(cmd) {
-  if (cmd === 'password') router.push('/system/change-password')
-  else if (cmd === 'settings') router.push('/system/settings')
+  if (cmd === 'password') goPage('/system/change-password')
+  else if (cmd === 'settings') goPage('/system/settings')
   else if (cmd === 'sync') runSync()
   else if (cmd === 'log') openLog()
   else if (cmd === 'logout') logout()
@@ -475,6 +571,7 @@ function onUserCommand(cmd) {
 
 function logout() {
   userStore.logout()
+  try { sessionStorage.removeItem('lastMenuPath') } catch { /* ignore */ }
   router.push('/login')
 }
 async function runSync() {
@@ -506,8 +603,8 @@ async function openMessage(m) {
     await api.post(`/issue/messages/${m.id}/read`)
     await loadMessages()
   }
-  if (m.issue_id) router.push(`/issue/detail/${m.issue_id}`)
-  else router.push('/issue/my')
+  if (m.issue_id) goPage(`/issue/detail/${m.issue_id}`)
+  else goPage('/issue/my')
 }
 function pollMessages() {
   api.get('/issue/messages', { params: { page: 1, page_size: 1 } })
@@ -525,8 +622,13 @@ onMounted(() => {
   }
   loadMenus(); loadFavorites(); pollMessages()
   msgTimer = setInterval(pollMessages, 60000)
+  initActivePath()
+  window.addEventListener('app:navigate', onNavigateEvent)
 })
-onUnmounted(() => { if (msgTimer) clearInterval(msgTimer) })
+onUnmounted(() => {
+  if (msgTimer) clearInterval(msgTimer)
+  window.removeEventListener('app:navigate', onNavigateEvent)
+})
 
 // 飞驼请求日志
 const logVisible = ref(false)
@@ -548,6 +650,9 @@ async function loadLog() {
 </script>
 
 <style scoped>
+.view-missing { flex: 1; display: flex; align-items: center; justify-content: center; }
+.breadcrumb-home { cursor: pointer; }
+.breadcrumb-home:hover :deep(.el-breadcrumb__inner) { color: var(--el-color-primary); }
 .log-content { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; max-height: 65vh; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
 .msg-btn { position: relative; }
 .badge { position: absolute; top: -4px; right: -2px; background: #f56c6c; color: #fff; font-size: 10px; line-height: 14px; min-width: 14px; height: 14px; border-radius: 7px; padding: 0 3px; text-align: center; }

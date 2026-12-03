@@ -9,7 +9,7 @@ export interface TagItem {
 
 /** 顶部多标签页导航状态（本阶段不持久化，与既有行为一致）。 */
 export const useTagsStore = defineStore('tags', () => {
-  const tags = ref<TagItem[]>([{ path: '/home', title: '首页', fixed: true }])
+  const tags = ref<TagItem[]>([{ path: '/page', title: '首页', fixed: true }])
 
   const paths = computed(() => tags.value.map((t) => t.path))
 

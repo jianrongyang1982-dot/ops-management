@@ -153,6 +153,7 @@ import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, Refresh, RefreshRight, Files, Lock } from '@element-plus/icons-vue'
 import api from '../../api'
+import { queryMaster, ConditionBuilder } from '../../api/masterQuery'
 
 const { t, te } = useI18n()
 
@@ -259,20 +260,23 @@ async function loadTree() {
 async function loadData() {
   loading.value = true
   try {
-    const params: any = { page: page.value, page_size: pageSize.value, scope: scope.value }
-    if (codeKw.value.trim()) params.code_kw = codeKw.value.trim()
-    if (nameKw.value.trim()) params.name_kw = nameKw.value.trim()
-    const filters: Record<string, string> = {}
-    if (filterBrand.value) filters.brand = filterBrand.value
-    if (filterStatus.value) filters.shopstatus = filterStatus.value
-    if (filterClass.value) filters.shopclass = filterClass.value
-    if (filterArea.value) filters.commercecircle = filterArea.value
-    if (Object.keys(filters).length) params.filters = JSON.stringify(filters)
-    if (selectedNode.value) params.node_key = selectedNode.value.key
-    const res: any = await api.get('/master-data/shop/query', { params })
-    rows.value = res.items || []
-    total.value = res.total || 0
-    if (!columns.value.length && res.columns) columns.value = res.columns
+    const cond = new ConditionBuilder()
+    // scope 不是表字段，走参数名分支（后端按 shop/dc 追加机构类型过滤）
+    cond.add('scope', 'eq', scope.value)
+    cond.add('code_kw', 'eq', codeKw.value.trim())
+    cond.add('name_kw', 'eq', nameKw.value.trim())
+    cond.addFilters({
+      brand: filterBrand.value,
+      shopstatus: filterStatus.value,
+      shopclass: filterClass.value,
+      commercecircle: filterArea.value,
+    })
+    // node_key：左侧机构树节点（国家/城市/品牌），后端按前缀展开
+    if (selectedNode.value) cond.add('node_key', 'tree', selectedNode.value.key)
+    const res = await queryMaster('shop', page.value, pageSize.value, cond.build())
+    rows.value = res.pageData
+    total.value = res.total
+    if (!columns.value.length && res.columns.length) columns.value = res.columns
   } catch { rows.value = []; total.value = 0 }
   finally { loading.value = false }
 }

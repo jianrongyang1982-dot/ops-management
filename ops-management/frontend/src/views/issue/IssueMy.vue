@@ -88,16 +88,15 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
 import { Search, RefreshRight, Refresh, Plus, View } from '@element-plus/icons-vue'
 import { useIssueList } from '../../composables/useIssueList'
+import { navigate } from '../../utils/navigate'
 
 const list = useIssueList('my')
 const { t, rows, total, page, pageSize, loading, keyword, status, issueType,
   counts, loadData, reset, openDetail, statusName, priorityTag, statusTag } = list
 
-const router = useRouter()
-function goCreate() { router.push('/issue/create') }
+function goCreate() { navigate('/issue/create') }
 </script>
 
 <style scoped>

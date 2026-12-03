@@ -27,7 +27,7 @@
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-button type="primary" @click="$router.push('/notice/publish')"><el-icon><Plus /></el-icon> {{ t('notice.publish') }}</el-button>
+          <el-button type="primary" @click="goPublish()"><el-icon><Plus /></el-icon> {{ t('notice.publish') }}</el-button>
         </div>
         <div class="table-toolbar-right">
           <el-tooltip :content="t('common.refresh')" placement="top">
@@ -140,8 +140,12 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshRight, Refresh, Plus, View, EditPen, Delete, InfoFilled } from '@element-plus/icons-vue'
 import RichTextEditor from '../../components/RichTextEditor.vue'
 import api from '../../api'
+import { navigate } from '../../utils/navigate'
 
 const { t } = useI18n()
+
+/** 跳转到「发布公告」页面（地址栏固定为 #/page，故走内部导航） */
+function goPublish() { navigate('/notice/publish') }
 
 interface Row {
   id: number; title: string; summary: string; content: string; publisher: string;
