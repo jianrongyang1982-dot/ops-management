@@ -2,6 +2,7 @@ import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '../router'
 import i18n, { currentLocale } from '../i18n'
+import { useUserStore } from '../stores/user'
 
 const instance: AxiosInstance = axios.create({
   baseURL: '/api',
@@ -30,6 +31,12 @@ function writeToken(token: string) {
     if (token) localStorage.setItem(TOKEN_KEY, token)
     else localStorage.removeItem(TOKEN_KEY)
   } catch { /* 隐私模式等场景忽略 */ }
+  // 同步 pinia store：附件预览/下载、报障详情页上传等组件读的是 userStore.token，
+  // 续期/登出若只改 localStorage，它们会继续带旧令牌。store 不 import api，无循环依赖。
+  try {
+    const store = useUserStore()
+    if (store.token !== token) store.setToken(token)
+  } catch { /* pinia 尚未初始化时忽略，localStorage 仍是真源 */ }
 }
 
 /** 当前令牌（供其它模块读取，避免各自写 localStorage 键名） */

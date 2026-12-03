@@ -1,35 +1,37 @@
 <template>
   <div class="login-page">
-    <!-- 顶部 Logo -->
-    <header class="login-header">
-      <div class="brand">
-        <span class="brand-mark">
-          <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
-            <g stroke="#4A9D8F" stroke-width="2.1" fill="none" stroke-linecap="round">
-              <path d="M20 20 L20 8 M20 20 L9 27 M20 20 L31 27 M20 20 L9 13 M20 20 L31 13" />
-              <path d="M9 13 L20 8 L31 13 M9 27 L9 13 M31 27 L31 13" opacity="0.55" />
-            </g>
-            <circle cx="20" cy="8" r="3.2" fill="#4A9D8F" />
-            <circle cx="9" cy="13" r="2.6" fill="#7CC4B6" />
-            <circle cx="31" cy="13" r="2.6" fill="#7CC4B6" />
-            <circle cx="9" cy="27" r="2.6" fill="#7CC4B6" />
-            <circle cx="31" cy="27" r="2.6" fill="#7CC4B6" />
-            <circle cx="20" cy="20" r="4.6" fill="#4A9D8F" stroke="#fff" stroke-width="1.6" />
-          </svg>
-        </span>
-        <span class="brand-text">
-          <strong>{{ t('login.title') }}</strong>
-          <small>{{ t('login.subtitle') }}</small>
-        </span>
-      </div>
-    </header>
+    <!-- 左侧：品牌 + 插画 + 渐变背景 -->
+    <section class="login-visual">
+      <header class="login-header">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+              <g stroke="#4A9D8F" stroke-width="2.1" fill="none" stroke-linecap="round">
+                <path d="M20 20 L20 8 M20 20 L9 27 M20 20 L31 27 M20 20 L9 13 M20 20 L31 13" />
+                <path d="M9 13 L20 8 L31 13 M9 27 L9 13 M31 27 L31 13" opacity="0.55" />
+              </g>
+              <circle cx="20" cy="8" r="3.2" fill="#4A9D8F" />
+              <circle cx="9" cy="13" r="2.6" fill="#7CC4B6" />
+              <circle cx="31" cy="13" r="2.6" fill="#7CC4B6" />
+              <circle cx="9" cy="27" r="2.6" fill="#7CC4B6" />
+              <circle cx="31" cy="27" r="2.6" fill="#7CC4B6" />
+              <circle cx="20" cy="20" r="4.6" fill="#4A9D8F" stroke="#fff" stroke-width="1.6" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>{{ t('login.title') }}</strong>
+            <small>{{ t('login.subtitle') }}</small>
+          </span>
+        </div>
+      </header>
 
-    <!-- 主体：左插画 + 右登录卡片 -->
-    <main class="login-main">
       <div class="illustration-wrap">
         <LoginIllustration />
       </div>
+    </section>
 
+    <!-- 右侧：整块白色背景，登录框整体嵌入其中 -->
+    <main class="login-panel">
       <div class="login-card">
         <h1 class="card-title">{{ t('login.welcomeTitle') }}</h1>
         <span class="card-title-line"></span>
@@ -175,35 +177,45 @@ async function handleLogin() {
   --login-primary-dark: #3B8577;
   --login-ink: #1e293b;
   --login-muted: #64748b;
-  position: relative;
   min-height: 100vh;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  background: #fff;
+}
+
+/* 左侧插画区：品牌 + 渐变背景（登录框整体移入右侧白色面板） */
+.login-visual {
+  position: relative;
+  flex: 1 1 54%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background:
     radial-gradient(1100px 620px at 12% 8%, rgba(122, 193, 178, 0.28) 0%, rgba(122, 193, 178, 0) 62%),
-    radial-gradient(900px 520px at 96% 90%, rgba(160, 214, 202, 0.32) 0%, rgba(160, 214, 202, 0) 60%),
+    radial-gradient(900px 520px at 70% 90%, rgba(160, 214, 202, 0.32) 0%, rgba(160, 214, 202, 0) 60%),
     linear-gradient(135deg, #f5fbfa 0%, #eaf6f3 52%, #fbfdfc 100%);
 }
-.login-page::after {
+.login-visual::after {
   content: '';
   position: absolute;
   bottom: -32%;
   left: -12%;
-  width: 72vw;
-  height: 44vw;
-  background: linear-gradient(158deg, transparent 45%, rgba(150, 205, 192, 0.32) 100%);
+  width: 92%;
+  height: 62%;
+  background: linear-gradient(158deg, transparent 45%, rgba(150, 205, 192, 0.28) 100%);
   transform: skewY(-7deg);
   pointer-events: none;
 }
 
-/* 顶部 */
+/* 顶部：仅左侧品牌区 */
 .login-header {
   position: relative;
   z-index: 2;
   height: 84px;
   flex-shrink: 0;
-  padding: 0 clamp(24px, 6vw, 96px);
+  padding: 0 clamp(24px, 5vw, 80px);
   display: flex;
   align-items: center;
 }
@@ -213,31 +225,40 @@ async function handleLogin() {
 .brand-text strong { font-size: 18px; color: #1d4a44; font-weight: 700; letter-spacing: 0.3px; }
 .brand-text small { margin-top: 3px; font-size: 11px; color: #7c8aa3; letter-spacing: 0.2px; }
 
-/* 主体 */
-.login-main {
+/* 左侧插画居中 */
+.illustration-wrap {
   position: relative;
   z-index: 2;
   flex: 1;
-  width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 0 clamp(24px, 7vw, 110px) 48px;
+  min-height: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: clamp(20px, 4vw, 72px);
+  justify-content: center;
+  padding: 0 clamp(16px, 3vw, 48px) 32px;
 }
-.illustration-wrap { flex: 1 1 56%; min-width: 0; max-width: 660px; display: flex; align-items: center; justify-content: center; }
+
+/* 右侧：整块白色背景，登录框整体嵌入其中 */
+.login-panel {
+  position: relative;
+  flex: 0 0 46%;
+  min-width: 400px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px clamp(24px, 4vw, 72px);
+  background: #ffffff;
+  box-shadow: -18px 0 48px rgba(45, 110, 99, 0.05);
+}
 
 /* 登录卡片 */
 .login-card {
-  flex: 0 0 400px;
-  width: 400px;
-  background: linear-gradient(180deg, #ffffff 0%, #fbfefd 100%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  width: 100%;
+  max-width: 400px;
+  background: #ffffff;
+  border: 0;
   border-radius: 16px;
-  padding: 42px 38px 34px;
-  box-shadow: 0 22px 60px rgba(45, 110, 99, 0.12), 0 4px 14px rgba(30, 41, 59, 0.05);
+  padding: 8px 0;
+  box-shadow: none;
 }
 .card-title {
   margin: 0;
@@ -335,13 +356,14 @@ async function handleLogin() {
 
 /* 响应式 */
 @media (max-width: 1100px) {
-  .illustration-wrap { flex-basis: 48%; }
-  .login-card { flex-basis: 360px; width: 360px; padding: 36px 30px; }
+  .login-visual { flex-basis: 46%; }
+  .login-panel { flex-basis: 54%; min-width: 360px; }
+  .login-card { max-width: 360px; }
 }
 @media (max-width: 860px) {
-  .login-main { justify-content: center; padding-bottom: 32px; }
-  .illustration-wrap { display: none; }
-  .login-card { flex: 0 1 400px; width: 100%; max-width: 400px; }
-  .login-header { height: 70px; }
+  .login-page { justify-content: center; background: linear-gradient(135deg, #f5fbfa 0%, #eaf6f3 100%); }
+  .login-visual { display: none; }
+  .login-panel { flex: 1 1 auto; min-width: 0; max-width: 460px; padding: 32px 28px; background: #fff; box-shadow: 0 12px 40px rgba(45, 110, 99, 0.10); border-radius: 16px; margin: 24px; }
+  .login-card { max-width: 100%; padding: 0; }
 }
 </style>

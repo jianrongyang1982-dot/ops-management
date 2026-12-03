@@ -12,11 +12,16 @@ from app.services.master_data import common as c
 
 _LABELS: Dict[str, str] = {
     "placeid": "存货地编码", "placename": "存货地名称", "placetypeid": "存货地类型",
-    "flag": "标志", "isaccmcat": "是否核算品类", "accmcatid": "核算品类编码",
 }
 c.register_labels(_LABELS)
 
 ENTITY = "place"
+
+# 隐藏字段：标志 / 是否核算品类 / 核算品类编码 不展示（表格列、右侧详情、关键词搜索均不参与）
+c.HIDE_FIELDS_BY_ENTITY[ENTITY] = {
+    "id", "entid", "dbsplitcode",
+    "flag", "isaccmcat", "accmcatid",
+}
 
 
 def query(params: Dict[str, Any], page: int = 1, page_size: int = 50) -> Dict[str, Any]:

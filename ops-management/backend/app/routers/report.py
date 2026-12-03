@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from app.core.auth import get_current_user
-from app.services.performance import report_service as svc
+from app.services.performance import report as svc
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/report", tags=["报表"])

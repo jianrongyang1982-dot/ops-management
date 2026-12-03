@@ -146,6 +146,9 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; }
   white-space: nowrap;
   overflow: hidden;
   flex-shrink: 0;
+  /* 可点击：收起所有菜单分组（Home.vue 的 collapseAllGroups） */
+  cursor: pointer;
+  user-select: none;
 }
 .sidebar-logo .el-icon { margin-right: 8px; font-size: 21px; flex-shrink: 0; }
 .sidebar-menu { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px 0; }

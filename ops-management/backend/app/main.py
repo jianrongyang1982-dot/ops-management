@@ -80,7 +80,16 @@ async def lifespan(app: FastAPI):
     logger.info("定时任务已关闭")
 
 
-app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+# 公网安全：生产环境关闭自动 API 文档，避免暴露全部接口结构。
+# 通过 .env 的 APP_ENV=production 开启；开发环境保留便于调试。
+_is_prod = settings.APP_ENV.lower() in ("prod", "production")
+app = FastAPI(
+    title=settings.APP_NAME,
+    lifespan=lifespan,
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
+)
 
 app.add_middleware(
     CORSMiddleware,

@@ -358,10 +358,13 @@ onMounted(() => {
 /* 数据分块切换：门店 / 配送中心 */
 .master-scope-switch { display: flex; gap: 4px; padding: 8px 8px 0; }
 .scope-btn {
-  flex: 1; text-align: center; padding: 5px 0; font-size: 12.5px;
+  /* 用 flex 居中：父容器 align-items 默认 stretch 会把按钮拉成等高，
+     仅靠 text-align:center 只能水平居中，文字会贴在两行按钮的顶部 */
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: 5px 8px; font-size: 12.5px; line-height: 1.25;
   border: 1px solid var(--fa-border, #e6e8ec); border-radius: 4px;
   cursor: pointer; color: var(--fa-text-2, #4b5563); user-select: none;
-  transition: all .15s;
+  text-align: center; transition: all .15s;
 }
 .scope-btn:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
 .scope-btn.active {

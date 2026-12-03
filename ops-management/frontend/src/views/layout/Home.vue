@@ -1,13 +1,16 @@
 <template>
   <div class="layout" :class="['layout-' + layoutMode, { 'sidebar-collapsed': appStore.sidebarCollapsed }]">
     <aside class="sidebar" v-if="layoutMode !== 'horizontal'">
-      <div class="sidebar-logo" v-if="ui.showLogo">
+      <!-- 点击 Logo：收起所有已展开的菜单分组（见 collapseAllGroups） -->
+      <div class="sidebar-logo" v-if="ui.showLogo" @click="collapseAllGroups"
+           :title="t('home.collapseMenus')">
         <img :src="westlakeLogo" alt="WEST LAKE" class="logo-img" :class="{ collapsed: appStore.sidebarCollapsed }" />
       </div>
       <div v-loading="menuLoading" class="sidebar-menu">
         <!-- 垂直布局：完整树形菜单。注意不能加 router 属性：那会推路由改地址 -->
         <el-menu
           v-if="layoutMode === 'vertical'"
+          ref="menuRef"
           :default-active="activeMenu"
           :default-openeds="openGroups"
           :collapse="appStore.sidebarCollapsed"
@@ -356,6 +359,26 @@ const menuGroups = ref([])
 const flatMenus = ref([])
 const openGroups = ref([])
 const searchKey = ref('')
+/** 垂直布局的 el-menu 实例：点击 Logo 时用它逐个关闭分组 */
+const menuRef = ref<any>(null)
+
+/**
+ * 点击侧边栏 Logo：收起所有已展开的菜单分组。
+ *
+ * 必须用 el-menu 的 close(index) 逐个关闭，不能只把 openGroups 置空——
+ * openGroups 只是 :default-openeds 的初始值，用户手动展开过的分组不会同步进来。
+ * 侧边栏处于折叠（仅图标）状态时先展开，否则菜单本就不可见，收起没有意义。
+ */
+function collapseAllGroups() {
+  if (appStore.sidebarCollapsed) {
+    appStore.toggleSidebar()
+    return
+  }
+  for (const g of menuGroups.value) {
+    menuRef.value?.close?.(g.code + '-group')
+  }
+  openGroups.value = []
+}
 
 const langLabel = computed(() => {
   if (appStore.lang === 'zhCN') return '简体中文'
@@ -365,14 +388,24 @@ const langLabel = computed(() => {
 function menuName(m) { return appStore.lang === 'zhCN' ? m.name : (m.name_en || m.name) }
 function groupName(g) { return appStore.lang === 'zhCN' ? g.name : (g.name_en || g.name) }
 
+/**
+ * 只有 1 个菜单的分组，侧边/双列布局默认会被「拉平」成一级菜单项以省一层展开。
+ * 但业务上明确要求以分组形式呈现的（如「订单管理」下只有「订货单查询」一项），
+ * 登记在此强制保留分组层级，否则分组名不会出现在菜单里。
+ */
+const FORCE_GROUP_CODES = ['order-group']
+function isForceGroup(g) { return FORCE_GROUP_CODES.includes(g.code) }
+
 async function loadMenus() {
   menuLoading.value = true
   try {
     const res: any = await api.get('/menu/my-menus')
     const groups = (res.groups || []).filter((g) => g.code !== 'home')
     allMenuGroups.value = groups
-    menuGroups.value = groups.filter((g) => (g.menus || []).length > 1)
-    flatMenus.value = groups.filter((g) => (g.menus || []).length === 1).map((g) => g.menus[0])
+    menuGroups.value = groups.filter((g) => (g.menus || []).length > 1 || isForceGroup(g))
+    flatMenus.value = groups
+      .filter((g) => (g.menus || []).length === 1 && !isForceGroup(g))
+      .map((g) => g.menus[0])
     openGroups.value = menuGroups.value.map((g) => g.code + '-group')
     // 混合/双列布局默认激活分组：当前页面所在分组，否则第一个
     if (!activeGroup.value || !allMenuGroups.value.some((g) => g.code === activeGroup.value)) {

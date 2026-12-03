@@ -58,7 +58,24 @@ def _build_sql(p: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     args["date_to"] = p.get("date_to")
     for key, expr in _T1_FIELDS:
         val = p.get(key)
-        if val:
+        if not val:
+            continue
+        # shopid 与库存查询一致支持多选：前端序列化为逗号分隔字符串，
+        # 后端展开为 IN (...)；单个编码时语义与原来的等值查询完全一致。
+        # 所有值都走命名占位符，不直接拼进 SQL。
+        if key == "shopid":
+            if isinstance(val, (list, tuple, set)):
+                codes = [str(x).strip() for x in val if str(x).strip()]
+            else:
+                codes = [x.strip() for x in str(val).split(",") if x.strip()]
+            codes = list(dict.fromkeys(codes))  # 去重且保持顺序
+            if not codes:
+                continue
+            placeholders = ", ".join(f"%(shopid_{i})s" for i in range(len(codes)))
+            t1.append(f"{expr} IN ({placeholders})")
+            for i, code in enumerate(codes):
+                args[f"shopid_{i}"] = code
+        else:
             t1.append(f"{expr} = %({key})s")
             args[key] = val
 

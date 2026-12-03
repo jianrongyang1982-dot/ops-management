@@ -21,7 +21,11 @@
             <el-input v-model="form.chk_sheetid" :placeholder="t('order.chkSheetid')" clearable @keyup.enter="doQuery()" />
           </el-form-item>
           <el-form-item :label="t('order.shopid')">
-            <el-input v-model="form.shopid" :placeholder="t('order.shopid')" clearable @keyup.enter="doQuery()" />
+            <!-- 与库存查询的 SHOPID 完全一致：可手输多个编码，点放大镜弹窗字典多选 -->
+            <DictPicker
+              v-model="form.shopid" kind="shop" :placeholder="t('report.dictInputPlaceholder')"
+              @keyup.enter="doQuery()"
+            />
           </el-form-item>
           <el-form-item :label="t('order.venderid')">
             <el-input v-model="form.venderid" :placeholder="t('order.venderid')" clearable @keyup.enter="doQuery()" />
@@ -185,6 +189,7 @@ import { ElMessage } from 'element-plus'
 import Draggable from 'vuedraggable'
 import { Search, Refresh, RefreshRight, Lock, Setting, Rank, Download, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import api from '../../api'
+import DictPicker from '../../components/DictPicker.vue'
 
 const { t } = useI18n()
 
@@ -209,12 +214,21 @@ const detailPageSize = ref(50)
 
 // 查询条件
 const form = ref({
-  gdid: '', barcode: '', chk_sheetid: '', shopid: '', venderid: '',
+  // shopid 与库存查询一致：字典多选，值为编码数组；传给后端时序列化为逗号分隔字符串
+  gdid: '', barcode: '', chk_sheetid: '', shopid: [] as string[], venderid: '',
   ob_sheetid: '', containerno: '', po_sheetid: '', notice_sheetid: '',
   wh_sheetid: '', voucher_code: '',
 })
 // 默认最近 7 天
 const dateRange = ref<string[]>([dAgo(6), dAgo(0)])
+
+/** 表单参数序列化：数组字段（shopid）按逗号拼接，空值不下发（查询/导出共用） */
+function appendFormParams(params: Record<string, any>) {
+  for (const [k, v] of Object.entries(form.value)) {
+    const s = Array.isArray(v) ? v.join(',') : String(v ?? '').trim()
+    if (s) params[k] = s
+  }
+}
 
 // 日期快捷选择（与默认口径一致：结束日含今天）
 const dateShortcuts = computed(() => [
@@ -389,9 +403,7 @@ async function loadData(force = false) {
       page: tab === 'summary' ? sumPage.value : detailPageNo.value,
       page_size: tab === 'summary' ? sumPageSize.value : detailPageSize.value,
     }
-    Object.entries(form.value).forEach(([k, v]) => {
-      if (String(v || '').trim()) params[k] = String(v).trim()
-    })
+    appendFormParams(params)
     if (force) params._nocache = Date.now()
 
     const res: any = await api.get('/order/purchase-order/query', { params })
@@ -433,9 +445,7 @@ async function doQuery(force = false) {
       date_to: dateRange.value[1],
       page_size: activeTab.value === 'summary' ? sumPageSize.value : detailPageSize.value,
     }
-    Object.entries(form.value).forEach(([k, v]) => {
-      if (String(v || '').trim()) params[k] = String(v).trim()
-    })
+    appendFormParams(params)
     if (force) params._nocache = Date.now()
 
     const res: any = await api.get('/order/purchase-order/query-both', { params })
@@ -477,7 +487,7 @@ function onSizeChange() {
 
 function resetForm() {
   form.value = {
-    gdid: '', barcode: '', chk_sheetid: '', shopid: '', venderid: '',
+    gdid: '', barcode: '', chk_sheetid: '', shopid: [], venderid: '',
     ob_sheetid: '', containerno: '', po_sheetid: '', notice_sheetid: '',
     wh_sheetid: '', voucher_code: '',
   }
@@ -493,9 +503,7 @@ function exportCsv() {
     date_to: dateRange.value[1],
     tab: activeTab.value,
   }
-  Object.entries(form.value).forEach(([k, v]) => {
-    if (String(v || '').trim()) params[k] = String(v).trim()
-  })
+  appendFormParams(params)
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()
   const token = localStorage.getItem('token') || ''
   exporting.value = true
@@ -520,9 +528,7 @@ function exportAll() {
     date_from: dateRange.value[0],
     date_to: dateRange.value[1],
   }
-  Object.entries(form.value).forEach(([k, v]) => {
-    if (String(v || '').trim()) params[k] = String(v).trim()
-  })
+  appendFormParams(params)
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()
   const token = localStorage.getItem('token') || ''
   exportingAll.value = true

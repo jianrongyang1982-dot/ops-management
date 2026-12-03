@@ -82,20 +82,25 @@ def find_account(usercode: str) -> Optional[Dict[str, Any]]:
 
 def authenticate_user(usercode: str, password: str) -> Optional[Dict[str, Any]]:
     """
-    认证入口。
-    password 参数可以是：
-      1) 前端算好的第一层哈希（64 位 hex）—— 推荐，明文不出浏览器；
-      2) 明文密码 —— 兜底兼容（此时服务端自行计算第一层）。
+    认证入口：公网安全要求只接受前端第一层哈希（64 位 hex），明文密码不出浏览器。
+
+    注意：不再接受明文密码兜底。若未来有非浏览器客户端（脚本/第三方）需要登录，
+    必须按 stage1_hash(usercode, 明文) 自行计算第一层后再提交，禁止回退明文。
     """
     uc = (usercode or "").strip()
     if not uc or not password:
+        return None
+
+    # 公网加固：只接受 64 位 hex 第一层哈希，拒绝明文
+    if not _looks_like_stage1(password):
+        logger.info("登录拒绝: usercode=%s 原因=非哈希输入", uc)
         return None
 
     rows = find_account(uc)
     if not rows:
         return None
 
-    stage1 = password.strip().lower() if _looks_like_stage1(password) else stage1_hash(uc, password)
+    stage1 = password.strip().lower()
 
     for row in rows:
         if row.get("status") != _STATUS_ENABLED:

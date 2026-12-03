@@ -53,6 +53,7 @@ const zhCN = {
   home: {
     homeTab: '首页',
     toggleSidebar: '折叠菜单',
+    collapseMenus: '收起全部菜单',
     refresh: '刷新页面',
     searchMenu: '搜索菜单',
     fullscreen: '全屏',
@@ -733,8 +734,6 @@ const zhCN = {
       placeid: '存货地编码',
       placename: '存货地名称',
       placetypeid: '存货地类型',
-      isaccmcat: '是否核算品类',
-      accmcatid: '核算品类编码',
       shoplname: '机构英文名',
       headshopid: '上级机构',
       headshopidlist: '上级机构链',
@@ -1177,6 +1176,7 @@ const enUS = {
   home: {
     homeTab: 'Home',
     toggleSidebar: 'Toggle sidebar',
+    collapseMenus: 'Collapse all menus',
     refresh: 'Refresh',
     searchMenu: 'Search menu',
     fullscreen: 'Fullscreen',
@@ -1844,8 +1844,6 @@ const enUS = {
       placeid: 'Storage Location Code',
       placename: 'Storage Location Name',
       placetypeid: 'Storage Location Type',
-      isaccmcat: 'Is Costing Category',
-      accmcatid: 'Costing Category Code',
       shoplname: 'Organization English Name',
       headshopid: 'Parent Organization',
       headshopidlist: 'Parent Organization Chain',

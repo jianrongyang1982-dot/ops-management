@@ -6,6 +6,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth import authenticate_user, create_access_token, get_current_user
+from app.core.login_guard import account_locked, ip_rate_limited, reset_ip
 from app.schemas import LoginIn, LoginOut, UserOut, ModuleOut
 from app.core.config import settings
 from app.services.system import system_service as system_svc
@@ -20,6 +21,27 @@ def login(payload: LoginIn, request: Request):
     if not usercode or not payload.password:
         raise HTTPException(status_code=400, detail="请输入用户名和密码")
 
+    client_ip = _client_ip(request)
+
+    # 公网防护 1：单 IP 频率限制（拦高频爆破/扫描）
+    limited, retry = ip_rate_limited(client_ip)
+    if limited:
+        raise HTTPException(
+            status_code=429,
+            detail=f"尝试过于频繁，请 {retry} 秒后重试",
+            headers={"Retry-After": str(retry)},
+        )
+
+    # 公网防护 2：账号连续失败锁定（拦针对单账号的慢速爆破）
+    locked, remain = account_locked(usercode)
+    if locked:
+        minutes = max(1, (remain + 59) // 60)
+        raise HTTPException(
+            status_code=429,
+            detail=f"该账号因多次登录失败已临时锁定，请 {minutes} 分钟后重试",
+            headers={"Retry-After": str(remain)},
+        )
+
     user = authenticate_user(usercode, payload.password)
     if not user:
         # 记录失败日志（含 IP、耗时、备注）
@@ -27,11 +49,14 @@ def login(payload: LoginIn, request: Request):
             usercode=usercode,
             username="",
             success=False,
-            client_ip=_client_ip(request),
+            client_ip=client_ip,
             cost_ms=int((time.time() - started) * 1000),
             remark="用户名或密码错误",
         )
         raise HTTPException(status_code=401, detail="用户名或密码错误")
+
+    # 登录成功：释放该 IP 的限流计数，避免正常用户被自己之前的失败拖累
+    reset_ip(client_ip)
 
     token = create_access_token({
         "sub": user["usercode"],
@@ -43,7 +68,7 @@ def login(payload: LoginIn, request: Request):
         usercode=usercode,
         username=user["accountname"] or "",
         success=True,
-        client_ip=_client_ip(request),
+        client_ip=client_ip,
         cost_ms=int((time.time() - started) * 1000),
     )
     return LoginOut(

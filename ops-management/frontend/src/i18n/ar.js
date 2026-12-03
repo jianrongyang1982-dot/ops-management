@@ -46,6 +46,7 @@ export const ar = {
   home: {
     homeTab: 'الرئيسية',
     toggleSidebar: 'تبديل القائمة',
+    collapseMenus: 'طي جميع القوائم',
     refresh: 'تحديث',
     searchMenu: 'بحث في القوائم',
     fullscreen: 'ملء الشاشة',

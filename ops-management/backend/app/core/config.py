@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     APP_ENV: str = "dev"
     API_PREFIX: str = "/api"
     SECRET_KEY: str = "change-me-in-production-please-use-a-long-random-string"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
+    # 令牌有效期：公网部署缩短到 2 小时，前端 401 静默续期保证用户无感。
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
 
     # OceanBase (MySQL 模式)
     DB_HOST: str = "80.238.234.89"
@@ -66,8 +67,14 @@ class Settings(BaseSettings):
     # 定时同步
     SYNC_INTERVAL_MINUTES: int = 30
 
-    # CORS
-    CORS_ORIGINS: List[str] = ["*"]
+    # CORS：公网禁止 "*" + allow_credentials 的危险组合（等价于任意站点带凭证访问）。
+    # 本机开发用 Vite 5173；生产通过环境变量 CORS_ORIGINS='["https://your.domain"]' 覆盖。
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8001",
+        "http://127.0.0.1:8001",
+    ]
 
 
 settings = Settings()
