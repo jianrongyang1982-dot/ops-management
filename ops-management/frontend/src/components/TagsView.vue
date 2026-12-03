@@ -37,19 +37,23 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { Close, Star, ArrowDown } from '@element-plus/icons-vue'
 
-defineProps({
-  items: { type: Array, default: () => [] },
-  active: { type: String, default: '' },
-  isFavorited: { type: Boolean, default: false },
-})
-const emit = defineEmits(['change', 'close', 'close-all', 'close-other', 'favorite', 'toggle-favorite'])
+interface TagItem { path: string; title: string; fixed: boolean }
+defineProps<{
+  items: TagItem[]
+  active: string
+  isFavorited?: boolean
+}>()
+const emit = defineEmits<{
+  (e: 'change' | 'close' | 'favorite' | 'toggle-favorite', path?: string): void
+  (e: 'close-all' | 'close-other'): void
+}>()
 const { t } = useI18n()
 
-function onCommand(cmd) { emit(cmd) }
+function onCommand(cmd: string) { emit(cmd as any) }
 </script>
 
 <style scoped>

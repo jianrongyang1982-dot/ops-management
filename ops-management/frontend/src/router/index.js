@@ -1,29 +1,44 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Login from '../views/Login.vue'
-import Home from '../views/Home.vue'
-import HomeDashboard from '../views/HomeDashboard.vue'
-import ContainerList from '../views/ContainerList.vue'
-import Dashboard from '../views/Dashboard.vue'
-import PerformanceCoefficient from '../views/PerformanceCoefficient.vue'
-import PerformanceEmployee from '../views/PerformanceEmployee.vue'
-import OtbDashboard from '../views/OtbDashboard.vue'
-import OtbCategory from '../views/OtbCategory.vue'
-import OtbBrand from '../views/OtbBrand.vue'
-import OtbBrandCategory from '../views/OtbBrandCategory.vue'
-import OtbSalesCurve from '../views/OtbSalesCurve.vue'
-import OtbReplenishment from '../views/OtbReplenishment.vue'
-import BuDefinition from '../views/BuDefinition.vue'
-import BuBrandRelation from '../views/BuBrandRelation.vue'
-import SystemLoginLog from '../views/SystemLoginLog.vue'
-import SystemOnlineUsers from '../views/SystemOnlineUsers.vue'
-import SystemChangePassword from '../views/SystemChangePassword.vue'
-import IssueMy from '../views/IssueMy.vue'
-import IssueMonitor from '../views/IssueMonitor.vue'
-import IssueAssigned from '../views/IssueAssigned.vue'
-import IssueRoles from '../views/IssueRoles.vue'
-import IssueCreatePage from '../views/IssueCreatePage.vue'
-import IssueDetailPage from '../views/IssueDetailPage.vue'
-import SystemPermission from '../views/SystemPermission.vue'
+import Login from '../views/auth/Login.vue'
+import Home from '../views/layout/Home.vue'
+import HomeDashboard from '../views/dashboard/HomeDashboard.vue'
+import ContainerList from '../views/container/ContainerList.vue'
+import Dashboard from '../views/dashboard/Dashboard.vue'
+import PerformanceCoefficient from '../views/performance/PerformanceCoefficient.vue'
+import PerformanceEmployee from '../views/performance/PerformanceEmployee.vue'
+import OtbDashboard from '../views/otb/OtbDashboard.vue'
+import OtbCategory from '../views/otb/OtbCategory.vue'
+import OtbBrand from '../views/otb/OtbBrand.vue'
+import OtbBrandCategory from '../views/otb/OtbBrandCategory.vue'
+import OtbSalesCurve from '../views/otb/OtbSalesCurve.vue'
+import OtbReplenishment from '../views/otb/OtbReplenishment.vue'
+import BuDefinition from '../views/otb/BuDefinition.vue'
+import BuBrandRelation from '../views/otb/BuBrandRelation.vue'
+import SystemLoginLog from '../views/system/SystemLoginLog.vue'
+import SystemOnlineUsers from '../views/system/SystemOnlineUsers.vue'
+import SystemChangePassword from '../views/system/SystemChangePassword.vue'
+import IssueMy from '../views/issue/IssueMy.vue'
+import IssueMonitor from '../views/issue/IssueMonitor.vue'
+import IssueAssigned from '../views/issue/IssueAssigned.vue'
+import IssueRoles from '../views/issue/IssueRoles.vue'
+import IssueCreatePage from '../views/issue/IssueCreatePage.vue'
+import IssueDetailPage from '../views/issue/IssueDetailPage.vue'
+import SystemPermission from '../views/system/SystemPermission.vue'
+import SystemOperationLog from '../views/system/SystemOperationLog.vue'
+import SystemLogManage from '../views/system/SystemLogManage.vue'
+import SystemAnnouncement from '../views/system/SystemAnnouncement.vue'
+import SystemApiManage from '../views/system/SystemApiManage.vue'
+import SystemSettings from '../views/system/SystemSettings.vue'
+import NoticePublish from '../views/notice/NoticePublish.vue'
+import NoticeManage from '../views/notice/NoticeManage.vue'
+import NoticeList from '../views/notice/NoticeList.vue'
+import ReportQuery from '../views/report/ReportQuery.vue'
+import MasterShop from '../views/master/MasterShop.vue'
+import MasterCategory from '../views/master/MasterCategory.vue'
+import MasterBrand from '../views/master/MasterBrand.vue'
+import MasterGoods from '../views/master/MasterGoods.vue'
+import MasterPlace from '../views/master/MasterPlace.vue'
+import PurchaseOrderQuery from '../views/order/PurchaseOrderQuery.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -51,6 +66,11 @@ const routes = [
       { path: 'bu/brand', name: 'BuBrandRelation', component: BuBrandRelation },
       { path: 'system/login-log', name: 'SystemLoginLog', component: SystemLoginLog },
       { path: 'system/online-users', name: 'SystemOnlineUsers', component: SystemOnlineUsers },
+      { path: 'system/operation-log', name: 'SystemOperationLog', component: SystemOperationLog },
+      { path: 'system/log-manage', name: 'SystemLogManage', component: SystemLogManage },
+      { path: 'system/announcement', name: 'SystemAnnouncement', component: SystemAnnouncement },
+      { path: 'system/api-manage', name: 'SystemApiManage', component: SystemApiManage },
+      { path: 'system/settings', name: 'SystemSettings', component: SystemSettings },
       { path: 'system/change-password', name: 'SystemChangePassword', component: SystemChangePassword },
       { path: 'issue/my', name: 'IssueMy', component: IssueMy },
       { path: 'issue/monitor', name: 'IssueMonitor', component: IssueMonitor },
@@ -59,6 +79,29 @@ const routes = [
       { path: 'issue/create', name: 'IssueCreate', component: IssueCreatePage },
       { path: 'issue/detail/:id', name: 'IssueDetail', component: IssueDetailPage },
       { path: 'system/permission', name: 'SystemPermission', component: SystemPermission },
+      { path: 'notice/publish', name: 'NoticePublish', component: NoticePublish },
+      { path: 'notice/manage', name: 'NoticeManage', component: NoticeManage },
+      { path: 'notice/list', name: 'NoticeList', component: NoticeList },
+      // 主数据模块：全部只读，严禁修改与删除
+      { path: 'master/shop', name: 'MasterShop', component: MasterShop },
+      { path: 'master/category', name: 'MasterCategory', component: MasterCategory },
+      { path: 'master/brand', name: 'MasterBrand', component: MasterBrand },
+      { path: 'master/goods', name: 'MasterGoods', component: MasterGoods },
+      { path: 'master/place', name: 'MasterPlace', component: MasterPlace },
+      { path: 'order/purchase-query', name: 'PurchaseOrderQuery', component: PurchaseOrderQuery },
+      // 报表模块：统一使用配置驱动的通用查询组件
+      { path: 'report/inventory', name: 'ReportInventory', component: ReportQuery },
+      { path: 'report/in-transit', name: 'ReportInTransit', component: ReportQuery },
+      { path: 'report/inventory-ledger', name: 'ReportInventoryLedger', component: ReportQuery },
+      { path: 'report/slow-moving', name: 'ReportSlowMoving', component: ReportQuery },
+      { path: 'report/category-inventory', name: 'ReportCategoryInventory', component: ReportQuery },
+      { path: 'report/purchase-order', name: 'ReportPurchaseOrder', component: ReportQuery },
+      { path: 'report/container-acceptance', name: 'ReportContainerAcceptance', component: ReportQuery },
+      { path: 'report/shipping-notice', name: 'ReportShippingNotice', component: ReportQuery },
+      { path: 'report/delivery-note', name: 'ReportDeliveryNote', component: ReportQuery },
+      { path: 'report/return-notice', name: 'ReportReturnNotice', component: ReportQuery },
+      { path: 'report/return-tracking', name: 'ReportReturnTracking', component: ReportQuery },
+      { path: 'report/product-tracking', name: 'ReportProductTracking', component: ReportQuery },
     ],
   },
 ]

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.core.auth import get_current_user
 from app.core.config import settings
-from app.services import menu_service as svc
+from app.services.system import menu_service as svc
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/menu", tags=["菜单权限"])
 

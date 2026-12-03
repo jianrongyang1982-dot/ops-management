@@ -4,18 +4,26 @@
 import json
 import builtins
 import logging
+import time
 from contextlib import asynccontextmanager
 from urllib.parse import urlencode, parse_qsl
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.core.config import settings
-from app.routers import auth, dict, containers, sync, dashboard, performance, otb, bu, system, issue, menu
-from app.services import freightower_service, logistics_service
+from app.routers import (
+    auth, dict, containers, sync, dashboard, performance, otb, bu, system, issue,
+    menu, operation_log, request_log, announcement, api_manage, notice, report,
+    master_data, order,
+)
+from app.services.logistics import freightower_service, logistics_service
+from app.services.system import operation_log_service, request_log_service
+from app.services.order import notice_service
+from app.core.auth import decode_token
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,6 +53,13 @@ def scheduled_sync():
         )
     except Exception as e:
         logger.exception("定时[物流]同步异常：%s", e)
+    # 定时通知：到点自动发布
+    try:
+        n = notice_service.publish_scheduled()
+        if n:
+            logger.info("定时通知发布：%s 条", n)
+    except Exception as e:
+        logger.exception("定时通知发布异常：%s", e)
 
 
 @asynccontextmanager
@@ -124,6 +139,153 @@ async def expand_json_query(request: Request, call_next):
     return await call_next(request)
 
 
+# 操作日志：这些路径不记录（登录有独立日志；日志查询接口自身避免污染）
+_OPLOG_SKIP_PATHS = (
+    "/api/auth/login",
+    "/api/operation-log/",
+)
+
+
+@app.middleware("http")
+async def audit_operation(request: Request, call_next):
+    """全局记录所有写操作（POST/PUT/DELETE）到 bidb.ops_operation_log。
+
+    读取 body 后重建 receive，保证下游路由仍能正常解析请求体。
+    日志写入在响应返回后执行，且异常被 service 吞掉，绝不影响业务请求。
+    """
+    if request.method not in ("POST", "PUT", "DELETE"):
+        return await call_next(request)
+
+    path = request.url.path
+    if any(path.startswith(s) for s in _OPLOG_SKIP_PATHS):
+        return await call_next(request)
+
+    started = time.perf_counter()
+    body_bytes = await request.body()
+    if body_bytes:
+        # Starlette 缓存 body 后，下游需要重新注入 receive
+        async def _replay_receive():
+            return {"type": "http.request", "body": body_bytes, "more_body": False}
+        request._receive = _replay_receive
+
+    # 解析 token（仅取账号信息，不做强制鉴权；未登录也能记录为 anonymous）
+    operator = ""
+    operator_name = ""
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        payload = decode_token(auth_header[7:].strip()) or {}
+        operator = payload.get("sub") or ""
+        operator_name = payload.get("accountname") or ""
+
+    query = request.url.query or ""
+    full_url = path + ("?" + query if query else "")
+    ip = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+          or request.headers.get("X-Real-IP", "")
+          or (request.client.host if request.client else ""))
+    ua = request.headers.get("User-Agent", "")
+    lang = request.headers.get("Accept-Language", "zh-CN")
+    if lang.startswith("en"):
+        lang = "enUS"
+    else:
+        lang = "zhCN"
+
+    status_code = 500
+    response: Response | None = None
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        success = 200 <= status_code < 400
+        try:
+            operation_log_service.write_log(
+                operator=operator,
+                operator_name=operator_name,
+                method=request.method,
+                url=full_url,
+                params=body_bytes or query,
+                ip=ip,
+                user_agent=ua,
+                status_code=status_code,
+                success=success,
+                error_msg="" if success else f"HTTP {status_code}",
+                duration_ms=duration_ms,
+                lang=lang,
+            )
+        except Exception as exc:
+            logger.warning("操作日志中间件异常: %s", exc)
+
+
+# 请求日志：这些前缀不记录（静态资源/文档，避免刷屏）
+_REQLOG_SKIP_PREFIXES = (
+    "/assets/", "/docs", "/redoc", "/openapi.json", "/favicon.ico", "/health",
+    "/container-template.xlsx",
+)
+
+
+@app.middleware("http")
+async def record_all_requests(request: Request, call_next):
+    """全局记录所有 API 请求（含 GET）到 bidb.ops_request_log。
+
+    处于中间件最外层（最后注册），能捕获最终状态码与耗时。
+    不读取 body，避免与 audit_operation 中间件的 body 重放冲突。
+    日志写入异常被 service 吞掉，绝不影响业务请求。
+    """
+    path = request.url.path
+    if not path.startswith("/api/") or any(path.startswith(p) for p in _REQLOG_SKIP_PREFIXES):
+        return await call_next(request)
+
+    started = time.perf_counter()
+    query = request.url.query or ""
+    ip = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+          or request.headers.get("X-Real-IP", "")
+          or (request.client.host if request.client else ""))
+    ua = request.headers.get("User-Agent", "")
+
+    operator = ""
+    operator_name = ""
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        payload = decode_token(auth_header[7:].strip()) or {}
+        operator = payload.get("sub") or ""
+        operator_name = payload.get("accountname") or ""
+
+    lang_raw = request.headers.get("Accept-Language", "zh-CN")
+    lang = "enUS" if lang_raw.startswith("en") else "zhCN"
+
+    status_code = 500
+    error_msg = ""
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        if status_code >= 400:
+            error_msg = f"HTTP {status_code}"
+        return response
+    except Exception as exc:
+        error_msg = str(exc)[:500]
+        raise
+    finally:
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        try:
+            request_log_service.write_log(
+                operator=operator,
+                operator_name=operator_name,
+                method=request.method,
+                path=path,
+                query_string=query,
+                ip=ip,
+                user_agent=ua,
+                status_code=status_code,
+                success=200 <= status_code < 400,
+                duration_ms=duration_ms,
+                error_msg=error_msg,
+                lang=lang,
+            )
+        except Exception as exc:
+            logger.warning("请求日志中间件异常: %s", exc)
+
+
 app.include_router(auth.router)
 app.include_router(dict.router)
 app.include_router(containers.router)
@@ -135,6 +297,14 @@ app.include_router(bu.router)
 app.include_router(system.router)
 app.include_router(issue.router)
 app.include_router(menu.router)
+app.include_router(operation_log.router)
+app.include_router(request_log.router)
+app.include_router(announcement.router)
+app.include_router(api_manage.router)
+app.include_router(notice.router)
+app.include_router(report.router)
+app.include_router(master_data.router)
+app.include_router(order.router)
 
 
 @app.get("/health")

@@ -97,10 +97,10 @@ INSERT INTO bidb.ops_menu
   (menu_code, menu_name, menu_name_en, path, icon, group_code, group_name, group_name_en, group_sort, sort_no, status, created_time, updated_time)
 SELECT * FROM (
   SELECT '/home' AS mc, '首页' AS mn, 'Home' AS mne, '/home' AS p, 'House' AS ic, 'home' AS gc, '首页' AS gn, 'Home' AS gne, 0 AS gs, 0 AS so
-  UNION ALL SELECT '/container/list', '集装箱跟踪', 'Container Tracking', '/container/list', 'DataBoard', 'container-group', '集装箱', 'Containers', 10, 1
-  UNION ALL SELECT '/container/dashboard', '集装箱看板', 'Container Dashboard', '/container/dashboard', 'DataBoard', 'container-group', '集装箱', 'Containers', 10, 2
-  UNION ALL SELECT '/performance/coefficients', '绩效系数', 'Performance Coefficient', '/performance/coefficients', 'Setting', 'performance-group', '绩效', 'Performance', 20, 1
-  UNION ALL SELECT '/performance/employee', '员工绩效', 'Employee Performance', '/performance/employee', 'User', 'performance-group', '绩效', 'Performance', 20, 2
+  UNION ALL SELECT '/container/list', '集装箱跟踪', 'Container Tracking', '/container/list', 'DataBoard', 'container-group', '集装箱', 'Containers', 20, 1
+  UNION ALL SELECT '/container/dashboard', '集装箱看板', 'Container Dashboard', '/container/dashboard', 'DataBoard', 'container-group', '集装箱', 'Containers', 20, 2
+  UNION ALL SELECT '/performance/coefficients', '绩效系数', 'Performance Coefficient', '/performance/coefficients', 'Setting', 'performance-group', '绩效', 'Performance', 50, 1
+  UNION ALL SELECT '/performance/employee', '员工绩效', 'Employee Performance', '/performance/employee', 'User', 'performance-group', '绩效', 'Performance', 50, 2
   UNION ALL SELECT '/bu/definition', 'BU定义', 'BU Definition', '/bu/definition', 'Setting', 'bu-group', 'OTB设定', 'OTB Settings', 30, 1
   UNION ALL SELECT '/bu/brand', 'BU-品牌关系', 'BU-Brand Relation', '/bu/brand', 'OfficeBuilding', 'bu-group', 'OTB设定', 'OTB Settings', 30, 2
   UNION ALL SELECT '/otb/brand-category', '品牌-品类关系', 'Brand-Category Relation', '/otb/brand-category', 'Connection', 'bu-group', 'OTB设定', 'OTB Settings', 30, 3
@@ -109,14 +109,14 @@ SELECT * FROM (
   UNION ALL SELECT '/otb/category', '品类Sale Mix', 'Category Sale Mix', '/otb/category', 'Grid', 'otb-group', 'OTB与商品补货', 'OTB & Replenishment', 40, 2
   UNION ALL SELECT '/otb/brand', '品牌汇总', 'Brand Summary', '/otb/brand', 'Shop', 'otb-group', 'OTB与商品补货', 'OTB & Replenishment', 40, 3
   UNION ALL SELECT '/otb/replenishment', '商品订货补货', 'Item Replenishment', '/otb/replenishment', 'ShoppingCart', 'otb-group', 'OTB与商品补货', 'OTB & Replenishment', 40, 4
-  UNION ALL SELECT '/issue/my', '我的报障', 'My Issues', '/issue/my', 'Document', 'issue-group', '系统报障', 'Issue Tracking', 50, 1
-  UNION ALL SELECT '/issue/monitor', 'IT 监控台', 'IT Monitor', '/issue/monitor', 'DataBoard', 'issue-group', '系统报障', 'Issue Tracking', 50, 2
-  UNION ALL SELECT '/issue/assigned', '我处理的', 'Assigned to Me', '/issue/assigned', 'Tools', 'issue-group', '系统报障', 'Issue Tracking', 50, 3
-  UNION ALL SELECT '/issue/roles', '角色配置', 'Role Config', '/issue/roles', 'Setting', 'issue-group', '系统报障', 'Issue Tracking', 50, 4
-  UNION ALL SELECT '/system/login-log', '登录日志', 'Login Log', '/system/login-log', 'Document', 'system-group', '系统管理', 'System', 60, 1
-  UNION ALL SELECT '/system/online-users', '在线人员', 'Online Users', '/system/online-users', 'User', 'system-group', '系统管理', 'System', 60, 2
-  UNION ALL SELECT '/system/change-password', '修改密码', 'Change Password', '/system/change-password', 'Lock', 'system-group', '系统管理', 'System', 60, 3
-  UNION ALL SELECT '/system/permission', '菜单权限配置', 'Menu Permission', '/system/permission', 'Setting', 'system-group', '系统管理', 'System', 60, 4
+  UNION ALL SELECT '/issue/my', '我的报障', 'My Issues', '/issue/my', 'Document', 'issue-group', '系统报障', 'Issue Tracking', 90, 1
+  UNION ALL SELECT '/issue/monitor', 'IT 监控台', 'IT Monitor', '/issue/monitor', 'DataBoard', 'issue-group', '系统报障', 'Issue Tracking', 90, 2
+  UNION ALL SELECT '/issue/assigned', '我处理的', 'Assigned to Me', '/issue/assigned', 'Tools', 'issue-group', '系统报障', 'Issue Tracking', 90, 3
+  UNION ALL SELECT '/issue/roles', '角色配置', 'Role Config', '/issue/roles', 'Setting', 'issue-group', '系统报障', 'Issue Tracking', 90, 4
+  UNION ALL SELECT '/system/login-log', '登录日志', 'Login Log', '/system/login-log', 'Document', 'system-group', '系统管理', 'System', 110, 1
+  UNION ALL SELECT '/system/online-users', '在线人员', 'Online Users', '/system/online-users', 'User', 'system-group', '系统管理', 'System', 110, 2
+  UNION ALL SELECT '/system/change-password', '修改密码', 'Change Password', '/system/change-password', 'Lock', 'system-group', '系统管理', 'System', 110, 3
+  UNION ALL SELECT '/system/permission', '菜单权限配置', 'Menu Permission', '/system/permission', 'Setting', 'system-group', '系统管理', 'System', 110, 4
 ) t
 WHERE NOT EXISTS (SELECT 1 FROM bidb.ops_menu m WHERE m.menu_code = t.mc);
 

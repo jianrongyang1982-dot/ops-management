@@ -1,0 +1,566 @@
+<template>
+  <div class="layout" :class="['layout-' + layoutMode, { 'sidebar-collapsed': appStore.sidebarCollapsed }]">
+    <aside class="sidebar" v-if="layoutMode !== 'horizontal'">
+      <div class="sidebar-logo" v-if="ui.showLogo">
+        <img :src="westlakeLogo" alt="WEST LAKE" class="logo-img" :class="{ collapsed: appStore.sidebarCollapsed }" />
+      </div>
+      <div v-loading="menuLoading" class="sidebar-menu">
+        <!-- 垂直布局：完整树形菜单 -->
+        <el-menu
+          v-if="layoutMode === 'vertical'"
+          :default-active="activeMenu"
+          :default-openeds="openGroups"
+          :collapse="appStore.sidebarCollapsed"
+          :collapse-transition="false"
+          router
+          background-color="transparent"
+          :text-color="appStore.theme === 'dark' ? '#cfd3dc' : '#4d5057'"
+          active-text-color="var(--el-color-primary)"
+        >
+          <el-sub-menu v-for="g in menuGroups" :key="g.code" :index="g.code + '-group'">
+            <template #title>
+              <el-icon><component :is="menuIcon(g.menus[0]?.icon)" /></el-icon><span>{{ groupName(g) }}</span>
+            </template>
+            <el-menu-item v-for="m in g.menus" :key="m.code" :index="m.path">
+              <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-for="m in flatMenus" :key="m.code" :index="m.path">
+            <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
+          </el-menu-item>
+        </el-menu>
+
+        <!-- 混合布局侧边：仅当前分组的子菜单 -->
+        <el-menu
+          v-else-if="layoutMode === 'mix'"
+          :default-active="activeMenu"
+          :collapse="appStore.sidebarCollapsed"
+          :collapse-transition="false"
+          router
+          background-color="transparent"
+          :text-color="appStore.theme === 'dark' ? '#cfd3dc' : '#4d5057'"
+          active-text-color="var(--el-color-primary)"
+        >
+          <el-menu-item v-for="m in currentGroupMenus" :key="m.code" :index="m.path">
+            <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
+          </el-menu-item>
+        </el-menu>
+
+        <!-- 双列布局：左侧分组 + 右侧该分组菜单 -->
+        <div v-else-if="layoutMode === 'double'" class="dual-menu">
+          <div class="dual-groups">
+            <button v-for="g in menuGroups" :key="g.code"
+              class="dual-group" :class="{ active: activeGroup === g.code }"
+              @click="activeGroup = g.code">
+              <el-icon><component :is="menuIcon(g.menus[0]?.icon)" /></el-icon>
+              <span>{{ groupName(g) }}</span>
+            </button>
+          </div>
+          <div class="dual-children">
+            <template v-if="currentGroupMenus.length">
+              <div v-for="m in currentGroupMenus" :key="m.code"
+                class="dual-child" :class="{ active: route.path === m.path }"
+                @click="router.push(m.path)">
+                <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
+              </div>
+            </template>
+            <div v-else class="dual-child flat" v-for="m in flatMenus" :key="m.code"
+              :class="{ active: route.path === m.path }" @click="router.push(m.path)">
+              <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sidebar-user" v-show="!appStore.sidebarCollapsed">
+        <el-icon><User /></el-icon> {{ user.display_name || user.accountname || t('home.user') }}
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <!-- 水平布局：顶部横向菜单 -->
+      <div v-if="layoutMode === 'horizontal'" class="top-menu">
+        <div v-if="ui.showLogo" class="top-menu-logo">
+          <img :src="westlakeLogo" alt="WEST LAKE" class="logo-img" />
+        </div>
+        <el-menu
+          class="top-el-menu" mode="horizontal" :default-active="activeMenu"
+          router background-color="transparent"
+          :text-color="appStore.theme === 'dark' ? '#cfd3dc' : '#4d5057'"
+          active-text-color="var(--el-color-primary)"
+        >
+          <el-menu-item index="/home">{{ t('home.homeTab') }}</el-menu-item>
+          <el-sub-menu v-for="g in menuGroups" :key="g.code" :index="g.code + '-group'">
+            <template #title>{{ groupName(g) }}</template>
+            <el-menu-item v-for="m in g.menus" :key="m.code" :index="m.path">{{ menuName(m) }}</el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-for="m in flatMenus" :key="m.code" :index="m.path">{{ menuName(m) }}</el-menu-item>
+        </el-menu>
+      </div>
+
+      <!-- 混合布局：顶部分组菜单（点击切换侧边子菜单） -->
+      <div v-else-if="layoutMode === 'mix'" class="top-menu">
+        <div v-if="ui.showLogo" class="top-menu-logo">
+          <img :src="westlakeLogo" alt="WEST LAKE" class="logo-img" />
+        </div>
+        <div class="mix-groups">
+          <button v-for="g in allMenuGroups" :key="g.code"
+            class="mix-group" :class="{ active: activeGroup === g.code }"
+            @click="onMixGroupClick(g)">
+            <el-icon><component :is="menuIcon(g.menus[0]?.icon)" /></el-icon><span>{{ groupName(g) }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 顶部工具栏 -->
+      <div class="header">
+        <div class="header-left">
+          <el-tooltip v-if="ui.showFold" :content="t('home.toggleSidebar')" placement="bottom">
+            <el-button link class="header-icon-btn" @click="appStore.toggleSidebar">
+              <el-icon><component :is="appStore.sidebarCollapsed ? Expand : Fold" /></el-icon>
+            </el-button>
+          </el-tooltip>
+          <el-tooltip v-if="ui.showRefresh" :content="t('home.refresh')" placement="bottom">
+            <el-button link class="header-icon-btn" @click="refreshPage">
+              <el-icon><RefreshRight /></el-icon>
+            </el-button>
+          </el-tooltip>
+          <el-breadcrumb v-if="ui.showBreadcrumb" separator="/" class="breadcrumb">
+            <el-breadcrumb-item :to="{ path: HOME_PATH }">{{ t('home.homeTab') }}</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="currentGroup">{{ currentGroup }}</el-breadcrumb-item>
+            <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
+          </el-breadcrumb>
+        </div>
+        <div class="header-right">
+          <el-input v-if="ui.showSearch" v-model="searchKey" class="header-search" size="small" :placeholder="t('home.searchMenu')" clearable @keyup.enter="onSearch">
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+          <el-tooltip v-if="ui.showFullscreen" :content="t('home.fullscreen')" placement="bottom">
+            <el-button link class="header-icon-btn" @click="toggleFullscreen"><el-icon><FullScreen /></el-icon></el-button>
+          </el-tooltip>
+          <el-tooltip :content="t('settings.title')" placement="bottom">
+            <el-button link class="header-icon-btn" @click="router.push('/system/settings')"><el-icon><Setting /></el-icon></el-button>
+          </el-tooltip>
+          <el-popover v-if="ui.showNotification" placement="bottom-end" :width="360" trigger="click" @show="loadMessages">
+            <template #reference>
+              <el-button link class="header-icon-btn msg-btn">
+                <el-icon><Bell /></el-icon>
+                <span v-if="unread > 0" class="badge">{{ unread > 99 ? '99+' : unread }}</span>
+              </el-button>
+            </template>
+            <div class="msg-panel">
+              <div class="msg-head">
+                <span>{{ t('issue.messages') }}</span>
+                <el-button link type="primary" size="small" @click="readAll">{{ t('issue.readAll') }}</el-button>
+              </div>
+              <div v-if="messages.length === 0" class="msg-empty">{{ t('issue.noMessages') }}</div>
+              <div v-for="m in messages" :key="m.id" class="msg-item" :class="{ unread: !m.is_read }" @click="openMessage(m)">
+                <div class="msg-title">{{ m.title }}</div>
+                <div class="msg-content">{{ m.content }}</div>
+                <div class="msg-time">{{ m.created_time }}</div>
+              </div>
+            </div>
+          </el-popover>
+          <el-tooltip :content="t('home.theme')" placement="bottom">
+            <el-button link class="header-icon-btn" @click="toggleTheme">
+              <el-icon><component :is="appStore.theme === 'dark' ? Sunny : Moon" /></el-icon>
+            </el-button>
+          </el-tooltip>
+          <el-dropdown v-if="ui.showLanguage" @command="switchLang" trigger="click">
+            <el-button link class="header-icon-btn"><el-icon><Goods /></el-icon></el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="zhCN" :disabled="appStore.lang === 'zhCN'">简体中文</el-dropdown-item>
+                <el-dropdown-item command="enUS" :disabled="appStore.lang === 'enUS'">English</el-dropdown-item>
+                <el-dropdown-item command="ar" :disabled="appStore.lang === 'ar'">العربية</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <el-dropdown @command="onUserCommand" trigger="click">
+            <span class="user-trigger">
+              <el-avatar :size="26" style="background:var(--el-color-primary)">{{ (user.display_name || user.accountname || 'U').slice(0,1) }}</el-avatar>
+              <span v-if="!appStore.sidebarCollapsed" class="user-name">{{ user.display_name || user.accountname || t('home.user') }}</span>
+              <el-icon><ArrowDown /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="password"><el-icon><Lock /></el-icon>{{ t('sys.changePwd') }}</el-dropdown-item>
+                <el-dropdown-item command="settings"><el-icon><Setting /></el-icon>{{ t('settings.title') }}</el-dropdown-item>
+                <el-dropdown-item command="sync" :loading="syncing"><el-icon><Refresh /></el-icon>{{ t('home.syncNow') }}</el-dropdown-item>
+                <el-dropdown-item command="log"><el-icon><Document /></el-icon>{{ t('home.viewLog') }}</el-dropdown-item>
+                <el-dropdown-item command="logout" divided><el-icon><SwitchButton /></el-icon>{{ t('home.logout') }}</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </div>
+
+      <div v-if="ui.showProgress" class="top-progress" :style="{ width: progress + '%' }"></div>
+      <TagsView
+        v-if="ui.showTags"
+        :class="'tags-' + ui.tabStyle"
+        :items="tagItems"
+        :active="route.path"
+        @change="openTag"
+        @close="closeTag"
+        @close-all="closeAllTags"
+        @close-other="closeOtherTags"
+        @favorite="openFavoriteConfig"
+        :is-favorited="isCurrentFavorited"
+        @toggle-favorite="toggleFavorite"
+      />
+      <div class="content">
+        <router-view v-slot="{ Component, route: r }">
+          <keep-alive>
+            <component :is="Component" :key="r.path" />
+          </keep-alive>
+        </router-view>
+      </div>
+    </div>
+
+    <!-- 飞驼请求日志 -->
+    <el-dialog v-model="logVisible" :title="t('home.logTitle')" width="900px" top="5vh">
+      <div v-loading="logLoading">
+        <pre class="log-content">{{ logContent || t('home.logEmpty') }}</pre>
+      </div>
+      <template #footer>
+        <el-button @click="logVisible=false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="loadLog">{{ t('common.confirm') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <FavoriteConfig v-model="favVisible" @saved="onFavSaved" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import {
+  Goods, ArrowDown, Refresh, RefreshRight, Document, User, Bell,
+  Fold, Expand, Search, FullScreen, Moon, Sunny, Lock, SwitchButton, Setting,
+} from '@element-plus/icons-vue'
+import TagsView from '../../components/TagsView.vue'
+import FavoriteConfig from '../../components/FavoriteConfig.vue'
+import westlakeLogo from '../../assets/westlake-logo.png'
+import { menuIcon } from '../../utils/menuIcons'
+import api from '../../api'
+import { setLocale, currentLocale } from '../../i18n'
+import { useAppStore } from '../../stores/app'
+import { useUserStore } from '../../stores/user'
+
+const { t, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const appStore = useAppStore()
+const userStore = useUserStore()
+const activeMenu = computed(() => route.path)
+const user = computed(() => userStore.user)
+const ui = computed(() => appStore.settings as any)
+const progress = ref(0)
+
+// ---- 菜单布局：vertical / horizontal / mix / double ----
+const layoutMode = computed(() => (ui.value.menuLayout as string) || 'vertical')
+const allMenuGroups = ref<any[]>([])
+const activeGroup = ref('')
+const currentGroupMenus = computed(() => {
+  const g = allMenuGroups.value.find((x) => x.code === activeGroup.value)
+  return g ? (g.menus || []) : []
+})
+
+// 顶部进度条：路由切换时的简易加载动画
+function runProgress() {
+  if (!ui.value.showProgress) return
+  progress.value = 10
+  const t1 = setTimeout(() => { progress.value = 70 }, 120)
+  const t2 = setTimeout(() => { progress.value = 100 }, 360)
+  const t3 = setTimeout(() => { progress.value = 0 }, 560)
+  void t1; void t2; void t3
+}
+
+// 与 i18n 同步（兼容仍直接调用 setLocale 的旧代码）
+watch(() => appStore.lang, (v) => { if (currentLocale() !== v) setLocale(v) })
+watch(locale, (v) => { if (appStore.lang !== v) appStore.setLang(v as any) }, { immediate: true })
+
+// ---- 动态菜单（按权限） ----
+const menuLoading = ref(false)
+const menuGroups = ref([])
+const flatMenus = ref([])
+const openGroups = ref([])
+const searchKey = ref('')
+
+const langLabel = computed(() => {
+  if (appStore.lang === 'zhCN') return '简体中文'
+  if (appStore.lang === 'ar') return 'العربية'
+  return 'English'
+})
+function menuName(m) { return appStore.lang === 'zhCN' ? m.name : (m.name_en || m.name) }
+function groupName(g) { return appStore.lang === 'zhCN' ? g.name : (g.name_en || g.name) }
+
+async function loadMenus() {
+  menuLoading.value = true
+  try {
+    const res: any = await api.get('/menu/my-menus')
+    const groups = (res.groups || []).filter((g) => g.code !== 'home')
+    allMenuGroups.value = groups
+    menuGroups.value = groups.filter((g) => (g.menus || []).length > 1)
+    flatMenus.value = groups.filter((g) => (g.menus || []).length === 1).map((g) => g.menus[0])
+    openGroups.value = menuGroups.value.map((g) => g.code + '-group')
+    // 混合/双列布局默认激活分组：当前路由所在分组，否则第一个
+    if (!activeGroup.value || !allMenuGroups.value.some((g) => g.code === activeGroup.value)) {
+      const hit = groups.find((g) => (g.menus || []).some((m) => m.path === route.path))
+      activeGroup.value = (hit || groups[0])?.code || ''
+    }
+    syncGroupByRoute()
+  } catch (e) {
+    menuGroups.value = []
+    flatMenus.value = []
+    allMenuGroups.value = []
+  } finally {
+    menuLoading.value = false
+  }
+}
+
+const currentGroup = computed(() => {
+  for (const g of menuGroups.value) if (g.menus.some((m) => m.path === route.path)) return groupName(g)
+  return ''
+})
+
+// 混合/双列布局：根据当前路由同步激活分组
+function syncGroupByRoute() {
+  const hit = allMenuGroups.value.find((g) => (g.menus || []).some((m) => m.path === route.path))
+  if (hit) activeGroup.value = hit.code
+}
+// 点击顶部分组：切换激活分组并跳转到该分组第一个菜单
+function onMixGroupClick(g) {
+  activeGroup.value = g.code
+  const first = (g.menus || [])[0]
+  if (first && route.path !== first.path) router.push(first.path)
+}
+
+function onSearch() {
+  const k = searchKey.value.trim().toLowerCase()
+  if (!k) return
+  const all = [...flatMenus.value, ...menuGroups.value.flatMap((g) => g.menus)]
+  const hit = all.find((m) => (m.name || '').toLowerCase().includes(k) || (m.name_en || '').toLowerCase().includes(k) || (m.path || '').toLowerCase().includes(k))
+  if (hit) router.push(hit.path)
+  else ElMessage.warning(t('home.noMenuFound'))
+}
+
+function refreshPage() {
+  router.replace('/home').then(() => router.replace(route.fullPath))
+}
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()
+  else document.exitFullscreen?.()
+}
+function toggleTheme() {
+  appStore.setTheme(appStore.theme === 'dark' ? 'light' : 'dark')
+}
+
+// 路径 -> 标题（标签与页头共用）
+function titleOf(path) {
+  if (path === HOME_PATH) return t('home.homeTab')
+  if (path.includes('performance/coefficients')) return t('performance.coefficient')
+  if (path.includes('performance/employee')) return t('performance.employee')
+  if (path.includes('otb/dashboard')) return t('otb.dashboard')
+  if (path.includes('otb/category')) return t('otb.category')
+  if (path.includes('otb/brand-category')) return t('otb.brandCategory')
+  if (path.includes('otb/brand')) return t('otb.brand')
+  if (path.includes('otb/sales-curve')) return t('otb.salesCurve')
+  if (path.includes('otb/replenishment')) return t('otb.replenishment')
+  if (path.includes('bu/definition')) return t('bu.definition')
+  if (path.includes('bu/brand')) return t('bu.brand')
+  if (path.includes('/issue/my')) return t('issue.myIssues')
+  if (path.includes('/issue/monitor')) return t('issue.monitor')
+  if (path.includes('/issue/assigned')) return t('issue.assignedToMe')
+  if (path.includes('/issue/roles')) return t('issue.roleConfig')
+  if (path.includes('/issue/create')) return t('issue.createTitle')
+  if (path.includes('/issue/detail')) return t('issue.detailTitle')
+  if (path.includes('system/login-log')) return t('sys.loginLog')
+  if (path.includes('system/online-users')) return t('sys.onlineUsers')
+  if (path.includes('system/operation-log')) return t('sys.operationLog')
+  if (path.includes('system/change-password')) return t('sys.changePwd')
+  if (path.includes('system/permission')) return t('perm.title')
+  if (path.includes('notice/publish')) return t('notice.publish')
+  if (path.includes('notice/manage')) return t('notice.manage')
+  if (path.includes('notice/list')) return t('notice.list')
+  if (path.includes('dashboard')) return t('home.dashboard')
+  for (const m of flatMenus.value) if (m.path === path) return menuName(m)
+  for (const g of menuGroups.value) for (const m of g.menus) if (m.path === path) return menuName(m)
+  return t('home.containerTracking')
+}
+const pageTitle = computed(() => titleOf(route.path))
+
+// ---- 顶部多标签页 ----
+const HOME_PATH = '/home'
+const tags = ref([{ path: HOME_PATH, fixed: true }])
+const tagItems = computed(() => tags.value.map((tag) => ({
+  path: tag.path,
+  fixed: tag.fixed,
+  title: titleOf(tag.path),
+})))
+
+watch(() => route.path, (path) => {
+  if (!path || path === '/login') return
+  if (!tags.value.some((tag) => tag.path === path)) tags.value.push({ path, fixed: false })
+  syncGroupByRoute()
+  runProgress()
+}, { immediate: true })
+
+function openTag(path) {
+  if (path !== route.path) router.push(path)
+}
+function closeTag(path) {
+  const idx = tags.value.findIndex((tag) => tag.path === path)
+  if (idx < 0 || tags.value[idx].fixed) return
+  tags.value.splice(idx, 1)
+  if (route.path === path) {
+    const next = tags.value[idx - 1] || tags.value[idx]
+    if (next) router.push(next.path)
+  }
+}
+function closeAllTags() {
+  tags.value = tags.value.filter((tag) => tag.fixed)
+  if (route.path !== HOME_PATH) router.push(HOME_PATH)
+}
+function closeOtherTags() {
+  const current = tags.value.find((tag) => tag.path === route.path)
+  tags.value = tags.value.filter((tag) => tag.fixed || tag.path === route.path)
+  if (!tags.value.find((tag) => tag.path === route.path) && current) tags.value.unshift(current)
+}
+
+// ---- 收藏夹配置 / 星标切换 ----
+const favVisible = ref(false)
+const favoriteCodes = ref([])
+const isCurrentFavorited = computed(() => favoriteCodes.value.includes(route.path))
+
+async function loadFavorites() {
+  try {
+    const res: any = await api.get('/menu/my-favorites')
+    favoriteCodes.value = (res.items || []).map((x) => x.code)
+  } catch (e) {
+    favoriteCodes.value = []
+  }
+}
+async function toggleFavorite() {
+  const code = route.path
+  if (code === HOME_PATH) return
+  const set = new Set(favoriteCodes.value)
+  if (set.has(code)) set.delete(code)
+  else set.add(code)
+  try {
+    const res: any = await api.post('/menu/my-favorites', { menu_codes: [...set] })
+    favoriteCodes.value = (res.items || []).map((x) => x.code)
+    window.dispatchEvent(new CustomEvent('favorites-changed'))
+  } catch (e) { /* api 拦截器已提示 */ }
+}
+function openFavoriteConfig() { favVisible.value = true }
+async function onFavSaved() {
+  await loadFavorites()
+  window.dispatchEvent(new CustomEvent('favorites-changed'))
+}
+
+const syncing = ref(false)
+function switchLang(lang: string) { setLocale(lang as any) }
+
+function onUserCommand(cmd) {
+  if (cmd === 'password') router.push('/system/change-password')
+  else if (cmd === 'settings') router.push('/system/settings')
+  else if (cmd === 'sync') runSync()
+  else if (cmd === 'log') openLog()
+  else if (cmd === 'logout') logout()
+}
+
+function logout() {
+  userStore.logout()
+  router.push('/login')
+}
+async function runSync() {
+  syncing.value = true
+  try {
+    const res: any = await api.post('/sync/run')
+    ElMessage.success(t('home.syncResult', { scanned: res.scanned, synced: res.synced, failed: res.failed }))
+  } finally {
+    syncing.value = false
+  }
+}
+
+// 站内消息
+const messages = ref([])
+const unread = ref(0)
+async function loadMessages() {
+  try {
+    const res: any = await api.get('/issue/messages', { params: { page: 1, page_size: 20 } })
+    messages.value = res.items || []
+    unread.value = res.unread || 0
+  } catch (e) { messages.value = [] }
+}
+async function readAll() {
+  await api.post('/issue/messages/read-all')
+  await loadMessages()
+}
+async function openMessage(m) {
+  if (!m.is_read) {
+    await api.post(`/issue/messages/${m.id}/read`)
+    await loadMessages()
+  }
+  if (m.issue_id) router.push(`/issue/detail/${m.issue_id}`)
+  else router.push('/issue/my')
+}
+function pollMessages() {
+  api.get('/issue/messages', { params: { page: 1, page_size: 1 } })
+    .then((res: any) => { unread.value = res.unread || 0 })
+    .catch(() => {})
+}
+let msgTimer = null
+onMounted(() => {
+  appStore.applyPreferences()
+  // 主题为 system 时跟随系统切换
+  if (appStore.settings.theme === 'system') {
+    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+      appStore.setTheme(appStore.resolveThemeMode())
+    })
+  }
+  loadMenus(); loadFavorites(); pollMessages()
+  msgTimer = setInterval(pollMessages, 60000)
+})
+onUnmounted(() => { if (msgTimer) clearInterval(msgTimer) })
+
+// 飞驼请求日志
+const logVisible = ref(false)
+const logLoading = ref(false)
+const logContent = ref('')
+async function openLog() {
+  logVisible.value = true
+  await loadLog()
+}
+async function loadLog() {
+  logLoading.value = true
+  try {
+    const res: any = await api.get('/sync/log', { params: { lines: 300 } })
+    logContent.value = res.content || ''
+  } finally {
+    logLoading.value = false
+  }
+}
+</script>
+
+<style scoped>
+.log-content { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; max-height: 65vh; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
+.msg-btn { position: relative; }
+.badge { position: absolute; top: -4px; right: -2px; background: #f56c6c; color: #fff; font-size: 10px; line-height: 14px; min-width: 14px; height: 14px; border-radius: 7px; padding: 0 3px; text-align: center; }
+.msg-panel { max-height: 420px; overflow-y: auto; }
+.msg-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #ebeef5; font-weight: 500; }
+.msg-item { padding: 10px 4px; border-bottom: 1px solid #f0f2f5; cursor: pointer; }
+.msg-item:hover { background: #f5f7fa; }
+.msg-item.unread .msg-title { color: #409eff; }
+.msg-title { font-size: 13px; font-weight: 500; color: #303133; }
+.msg-content { font-size: 12px; color: #606266; margin-top: 3px; line-height: 1.5; }
+.msg-time { font-size: 11px; color: #909399; margin-top: 4px; }
+.msg-empty { text-align: center; color: #909399; padding: 24px 0; font-size: 12px; }
+.user-trigger { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 6px; border-radius: 4px; outline: none; }
+.user-trigger:hover { background: #f5f7fa; }
+.user-name { font-size: 12px; color: #606266; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>

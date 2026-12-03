@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from app.core.auth import get_current_user
 from app.core.config import settings
 from app.schemas import MessageOut
-from app.services import issue_service as svc
+from app.services.order import issue_service as svc
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/issue", tags=["系统报障"])
 
@@ -246,6 +246,33 @@ def api_download(attach_id: int, current_user: dict = Depends(get_current_user))
     except Exception as exc:
         _handle_error(exc)
     return FileResponse(path, filename=name)
+
+
+@router.get("/attachment/{attach_id}/preview")
+def api_preview_meta(attach_id: int, current_user: dict = Depends(get_current_user)):
+    """附件预览元数据：图片/PDF 返回 binary，文本/表格返回解析内容。"""
+    uc, roles = _ctx(current_user)
+    try:
+        return svc.attachment_preview(attach_id)
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.get("/attachment/{attach_id}/inline")
+def api_attachment_inline(attach_id: int, current_user: dict = Depends(get_current_user)):
+    """图片/PDF 内联返回，供浏览器直接渲染（不触发下载）。"""
+    uc, roles = _ctx(current_user)
+    try:
+        path, name = svc.attachment_path(attach_id)
+    except Exception as exc:
+        _handle_error(exc)
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    media_types = {
+        "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+        "gif": "image/gif", "pdf": "application/pdf",
+    }
+    media_type = media_types.get(ext, "application/octet-stream")
+    return FileResponse(path, media_type=media_type, content_disposition_type="inline")
 
 
 # ---------------------------------------------------------------------------

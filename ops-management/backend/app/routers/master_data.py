@@ -1,0 +1,106 @@
+# -*- coding: utf-8 -*-
+"""
+主数据路由：严格只读，只提供 GET 查询接口。
+任何写操作（POST/PUT/DELETE/PATCH）均不在此注册。
+"""
+import logging
+from typing import Dict
+
+from fastapi import APIRouter, Depends, Request
+
+from app.core.auth import get_current_user
+from app.services.master_data import master_data_service as svc
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/master-data", tags=["主数据"])
+
+
+def _params(request: Request) -> Dict[str, object]:
+    """读取展开后的查询参数（中间件已把 ?q=<JSON> 展开）。"""
+    data: Dict[str, object] = {}
+    for key, value in request.query_params.items():
+        if key in ("page", "page_size"):
+            continue
+        data[key] = value
+    return data
+
+
+@router.get("/{entity}/columns")
+def api_columns(entity: str, current_user: dict = Depends(get_current_user)):
+    """读取真实表结构（SHOW COLUMNS），返回字段列表。"""
+    try:
+        return {"columns": svc.get_columns(entity)}
+    except ValueError as exc:
+        return {"columns": [], "error": str(exc)}
+    except Exception as exc:
+        logger.exception("读取主数据表结构失败 entity=%s: %s", entity, exc)
+        return {"columns": [], "error": str(exc)}
+
+
+@router.get("/{entity}/query")
+def api_query(entity: str, request: Request, current_user: dict = Depends(get_current_user)):
+    """分页查询主数据（只读）。"""
+    page = int(request.query_params.get("page") or 1)
+    page_size = int(request.query_params.get("page_size") or 50)
+    try:
+        return svc.query(entity, _params(request), page, page_size)
+    except ValueError as exc:
+        return {"columns": [], "items": [], "total": 0, "error": str(exc)}
+    except Exception as exc:
+        logger.exception("主数据查询失败 entity=%s: %s", entity, exc)
+        return {"columns": [], "items": [], "total": 0, "error": str(exc)}
+
+
+@router.get("/{entity}/row")
+def api_row(entity: str, request: Request, current_user: dict = Depends(get_current_user)):
+    """按主键字段取单条记录。参数：pk_field、pk_value。"""
+    pk_field = request.query_params.get("pk_field") or ""
+    pk_value = request.query_params.get("pk_value") or ""
+    try:
+        row = svc.get_row(entity, pk_field, pk_value)
+        return {"row": row, "columns": svc.get_columns(entity)}
+    except Exception as exc:
+        logger.exception("主数据详情查询失败 entity=%s: %s", entity, exc)
+        return {"row": None, "columns": [], "error": str(exc)}
+
+
+@router.get("/shop/lookups")
+def api_shop_lookups(current_user: dict = Depends(get_current_user)):
+    """门店编码字典：用于把门店等级/店型/品牌/业态/状态/商圈/国家/城市 的编码转换为名称。"""
+    try:
+        return {"lookups": svc.shop_lookups()}
+    except Exception as exc:
+        logger.exception("门店字典查询失败: %s", exc)
+        return {"lookups": {}, "error": str(exc)}
+
+
+@router.get("/goods/lookups")
+def api_goods_lookups(current_user: dict = Depends(get_current_user)):
+    """商品编码字典：用于把品牌、商品状态的编码转换为名称。"""
+    try:
+        return {"lookups": svc.goods_lookups()}
+    except Exception as exc:
+        logger.exception("商品字典查询失败: %s", exc)
+        return {"lookups": {}, "error": str(exc)}
+
+
+@router.get("/shop/tree")
+def api_shop_tree(request: Request, current_user: dict = Depends(get_current_user)):
+    """门店树。scope=shop（国家→城市→品牌）/ scope=dc（配送中心，仅国家）。"""
+    scope = request.query_params.get("scope") or "shop"
+    try:
+        return {"items": svc.shop_tree(scope)}
+    except Exception as exc:
+        logger.exception("门店树查询失败: %s", exc)
+        return {"items": [], "error": str(exc)}
+
+
+@router.get("/category/tree")
+def api_category_tree(request: Request, current_user: dict = Depends(get_current_user)):
+    """类别树。with_goods_count=1 时每个节点额外返回商品 SKU 数（含子孙类别）。"""
+    with_count = str(request.query_params.get("with_goods_count") or "").lower() in ("1", "true", "yes")
+    try:
+        return {"items": svc.category_tree(with_goods_count=with_count)}
+    except Exception as exc:
+        logger.exception("类别树查询失败: %s", exc)
+        return {"items": [], "error": str(exc)}

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.core.auth import authenticate_user, create_access_token, get_current_user
 from app.schemas import LoginIn, LoginOut, UserOut, ModuleOut
 from app.core.config import settings
-from app.services import system_service as system_svc
+from app.services.system import system_service as system_svc
 
 router = APIRouter(tags=["认证"])
 

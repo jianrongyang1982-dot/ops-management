@@ -1,0 +1,1617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>现场服务工单 & 运输管理 — UI 原型</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --line:#e6e9f2; --text:#1f2430; --muted:#7b8499;
+    --primary:#5b5bd6; --primary-2:#7b6cf0; --primary-soft:#eef0ff;
+    --green:#18a058; --orange:#e88b2a; --red:#e05252; --blue:#3d7eff;
+    --shadow:0 8px 24px rgba(31,36,48,.08);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px}
+  button,input,select{font-family:inherit}
+  a{color:inherit}
+  .topbar{height:62px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:18px;position:sticky;top:0;z-index:20}
+  .topbar h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.2px}
+  .topbar .sub{font-size:12px;color:var(--muted)}
+  .tabs{display:flex;gap:6px;margin-left:auto;align-items:center}
+  .tab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 16px;cursor:pointer;color:var(--muted)}
+  .tab.active{background:var(--primary);border-color:var(--primary);color:#fff}
+  .lang{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+  .lang button{border:0;background:#fff;padding:7px 12px;cursor:pointer;color:var(--muted);font-size:12px;font-weight:600;line-height:1}
+  .lang button+button{border-left:1px solid var(--line)}
+  .lang button.active{background:var(--primary-soft);color:var(--primary)}
+  .wrap{max-width:1500px;margin:0 auto;padding:20px 24px 60px}
+
+  /* ---------- PC ---------- */
+  #pcMode{display:block}
+  .pc{display:flex;gap:18px;align-items:flex-start}
+  .sidebar{width:230px;flex:0 0 230px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 10px;box-shadow:var(--shadow)}
+  .side-group{font-size:12px;color:var(--muted);padding:10px 12px 6px;font-weight:600}
+  .side-item{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:8px;cursor:pointer;color:#4a5263}
+  .side-item:hover{background:#f6f7fc}
+  .side-item.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .side-dot{width:8px;height:8px;border-radius:50%;background:var(--primary);opacity:.65}
+  .main{flex:1;min-width:0}
+  .breadcrumb{color:var(--muted);font-size:12px;margin-bottom:12px}
+  .page{display:none}
+  .page.active{display:block}
+  .page-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .page-head h2{margin:0;font-size:20px}
+  .page-head .desc{color:var(--muted);font-size:12px;margin-top:4px}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 13px;cursor:pointer;color:#3d4658}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.danger{background:#fff;border-color:#f2c4c4;color:var(--red)}
+  .btn.small{padding:4px 9px;font-size:12px}
+  .grid{display:grid;gap:14px}
+  .grid.cols4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid.cols3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .grid.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
+  .stat .label{font-size:12px;color:var(--muted)}
+  .stat .value{font-size:28px;font-weight:700;margin-top:6px}
+  .stat .trend{font-size:12px;margin-top:4px;color:var(--muted)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;box-shadow:var(--shadow);margin-bottom:14px;overflow-x:auto}
+  .card h3{margin:0 0 14px;font-size:15px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef0f5;white-space:nowrap}
+  /* 英文文案普遍比中文长，允许换行避免横向撑破 */
+  html[lang="en"] th,html[lang="en"] td{white-space:normal;word-break:break-word}
+  html[lang="en"] table{font-size:12.5px}
+  html[lang="en"] .side-item,html[lang="en"] .badge{word-break:break-word}
+  th{color:var(--muted);font-weight:600;background:#fafbfe}
+  tr:last-child td{border-bottom:none}
+  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;background:#f0f2f7;color:#5a6376}
+  .b1{background:#fff4e5;color:#d07a12}.b2{background:#eaf1ff;color:#2f6fe0}.b3{background:#eaf8f0;color:#18904f}
+  .b4{background:#f3ecff;color:#7b45d0}.b5{background:#eef0f4;color:#6b7280}.b6{background:#ffeaea;color:#cf4b4b}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:12px;color:var(--muted)}
+  .field input,.field select{border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:150px;background:#fff}
+  .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .form-grid .full{grid-column:1/-1}
+  .form-grid textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:7px;padding:10px;resize:vertical}
+  .required{color:var(--red)}
+  .timeline{border-left:2px solid #e7e9f3;margin-left:8px;padding-left:18px}
+  .tl-item{position:relative;padding:0 0 18px 4px}
+  .tl-item:before{content:"";position:absolute;left:-25px;top:3px;width:10px;height:10px;border-radius:50%;background:var(--primary);border:2px solid #fff;box-shadow:0 0 0 2px var(--primary-soft)}
+  .tl-time{font-size:12px;color:var(--muted)}
+  .photo-wall{display:grid;grid-template-columns:repeat(3,120px);gap:10px}
+  .photo{height:84px;border-radius:8px;background:linear-gradient(135deg,#d9e4ff,#e9e2ff);border:1px dashed #b9c6ee;display:flex;align-items:center;justify-content:center;color:#6b78a8;font-size:12px}
+  .progress{height:8px;background:#eef0f5;border-radius:99px;overflow:hidden}
+  .progress > i{display:block;height:100%;background:var(--primary)}
+  .notice{background:#fff8e8;border:1px solid #f3dfae;color:#8a6520;padding:10px 14px;border-radius:8px;font-size:12px;margin-bottom:14px}
+
+  /* ---------- Mobile ---------- */
+  #mobileMode{display:none}
+  .mobile-wrap{display:flex;gap:24px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+  .m-controls{width:260px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+  .m-controls h3{margin:0 0 12px;font-size:14px}
+  .m-controls select,.m-controls button{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:10px}
+  .m-controls .chips{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:560px;overflow:auto;padding-right:2px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 6px;font-size:12px;cursor:pointer;text-align:center}
+  .chip.active{border-color:var(--primary);background:var(--primary-soft);color:var(--primary)}
+  .phone{width:392px;flex:0 0 392px;background:#1f2430;border-radius:38px;padding:9px;box-shadow:0 22px 50px rgba(31,36,48,.22)}
+  .phone-inner{height:780px;background:#f3f5fb;border-radius:30px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .statusbar{height:26px;background:#fff;color:#8a91a2;font-size:11px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;flex:0 0 26px}
+  .m-screen{flex:1;overflow-y:auto;padding-bottom:66px}
+  .m-hero{background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;padding:22px 18px 30px;border-radius:0 0 22px 22px}
+  .m-hero h2{margin:0;font-size:19px}
+  .m-hero p{margin:5px 0 0;opacity:.85;font-size:12px}
+  .m-card{background:#fff;border-radius:14px;padding:14px;margin:12px;box-shadow:0 6px 18px rgba(31,36,48,.06)}
+  .m-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:-20px;padding:0 12px;position:relative}
+  .m-stat{background:#fff;border-radius:12px;padding:13px 8px;text-align:center;box-shadow:0 5px 16px rgba(31,36,48,.07)}
+  .m-stat .n{font-size:22px;font-weight:700}
+  .m-stat .t{font-size:11px;color:var(--muted);margin-top:3px}
+  .m-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .m-entry{text-align:center;font-size:11px;color:#5b6375}
+  .m-icon{width:42px;height:42px;border-radius:12px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;margin:0 auto 6px;font-weight:700;font-size:14px}
+  .m-list{background:#fff;border-radius:14px;margin:12px;overflow:hidden}
+  .m-row{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;border-bottom:1px solid #eef0f5;font-size:13px}
+  .m-row:last-child{border-bottom:none}
+  .m-row .arrow{color:#b5bbc8}
+  .m-title{padding:16px 16px 8px;font-size:16px;font-weight:700}
+  .m-sub{font-size:12px;color:var(--muted);padding:0 16px 10px}
+  .m-btn{border:none;border-radius:10px;background:var(--primary);color:#fff;padding:12px;width:calc(100% - 24px);margin:10px 12px;font-weight:600}
+  .m-btn.ghost{background:#fff;border:1px solid #f0c9c9;color:var(--red)}
+  .m-nav{position:absolute;left:0;right:0;bottom:0;height:62px;background:#fff;border-top:1px solid #e9ebf2;display:grid;grid-template-columns:repeat(3,1fr);z-index:5}
+  .m-nav div{text-align:center;font-size:11px;color:#8a91a2;padding-top:9px}
+  .m-nav div.active{color:var(--primary);font-weight:600}
+  .m-nav .ni{font-size:18px;line-height:20px}
+  .login-logo{width:64px;height:64px;border-radius:16px;background:linear-gradient(135deg,#7466f0,#5b5bd6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;margin:34px auto 12px;box-shadow:0 10px 24px rgba(91,91,214,.3)}
+  .login-title{text-align:center;font-size:24px;font-weight:700;color:var(--primary)}
+  .login-sub{text-align:center;color:var(--muted);font-size:12px;margin:6px 0 22px}
+  .login-card{background:#fff;border-radius:18px 18px 0 0;margin:0;padding:20px 18px;min-height:430px}
+  .login-card label{font-size:14px;font-weight:700;display:block;margin-bottom:12px}
+  .login-input{border:1px solid #e6e9f2;border-radius:10px;padding:12px 13px;margin-bottom:12px;display:flex;align-items:center;gap:9px;color:#9aa1b0}
+  .captcha{height:132px;border-radius:12px;background:linear-gradient(120deg,#123a34,#1b4f46 55%,#225445);position:relative;overflow:hidden;margin-bottom:12px;color:#fff}
+  .captcha .f{position:absolute;left:18px;top:38px;width:44px;height:44px;border-radius:10px;background:var(--primary);display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:800;border:2px solid #fff}
+  .captcha .slot{position:absolute;right:22px;top:38px;width:44px;height:44px;border:2px dashed rgba(255,255,255,.65);border-radius:8px}
+  .captcha .bar{position:absolute;left:12px;right:12px;bottom:12px;height:34px;background:rgba(255,255,255,.16);border-radius:8px;display:flex;align-items:center;padding-left:44px;font-size:12px}
+  .m-tip{font-size:11px;color:var(--muted);line-height:1.6;padding:0 16px 10px}
+  .m-tag{display:inline-block;background:var(--primary-soft);color:var(--primary);border-radius:6px;padding:2px 7px;font-size:10px;margin-right:5px}
+  .m-actions{display:flex;gap:8px;padding:0 12px 12px;flex-wrap:wrap}
+  .m-actions .btn{flex:1;min-width:80px}
+  .m-photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 12px 12px}
+  .m-photo{aspect-ratio:1;border-radius:9px;border:1px dashed #b8c4ec;background:linear-gradient(135deg,#e3eaff,#f0eaff);display:flex;align-items:center;justify-content:center;font-size:11px;color:#6c78a8}
+  .m-chart{height:120px;border-radius:10px;background:linear-gradient(180deg,#eef1ff,#fff);display:flex;align-items:flex-end;gap:8px;padding:12px}
+  .m-chart i{flex:1;background:var(--primary);border-radius:5px 5px 0 0;opacity:.75}
+  .m-chart i:nth-child(2){height:65%}.m-chart i:nth-child(3){height:40%}.m-chart i:nth-child(4){height:82%}.m-chart i:nth-child(5){height:55%}.m-chart i:nth-child(6){height:70%}
+  .footnote{font-size:12px;color:var(--muted);margin-top:14px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>现场服务工单 &amp; 运输管理</h1>
+  <span class="sub">UI 原型 · 对应设计文档 v2.0 · 仅展示页面结构与视觉，不接后端</span>
+  <div class="tabs">
+    <div class="lang">
+      <button id="langZh" class="active" onclick="setLang('zh')">中文</button>
+      <button id="langEn" onclick="setLang('en')">EN</button>
+    </div>
+    <button class="tab active" id="tabPc" onclick="setMode('pc')">PC 端</button>
+    <button class="tab" id="tabMobile" onclick="setMode('mobile')">移动端 FastApp</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <!-- ======================= PC ======================= -->
+  <div id="pcMode">
+    <div class="notice">PC 端共 16 个页面：现场服务工单 4 个 + 运输管理 12 个（7 个业务模块 + 司机 / 调度单 / 配送单支撑页）。车辆调度（支持新增 / 修改门店）、车辆执行、调度监控均在网页端；**配送单主数据与明细只读 iscewmsdb.omdeliver / omdeliveritem，本地只存执行状态**；报表一期只做移动端；岗位-员工类型配置并入 /system/permission。</div>
+    <div class="pc">
+      <div class="sidebar">
+        <div class="side-group">现场服务工单</div>
+        <div class="side-item active" data-pc="wo-apply"><span class="side-dot"></span>我的申请</div>
+        <div class="side-item" data-pc="wo-monitor"><span class="side-dot"></span>派工监控台</div>
+        <div class="side-item" data-pc="wo-tasks"><span class="side-dot"></span>我的任务</div>
+        <div class="side-item" data-pc="wo-detail"><span class="side-dot"></span>工单详情</div>
+        <div class="side-group">运输管理</div>
+        <div class="side-item" data-pc="tms-vehicle"><span class="side-dot"></span>车辆资料</div>
+        <div class="side-item" data-pc="tms-route"><span class="side-dot"></span>配送线路</div>
+        <div class="side-item" data-pc="tms-plan"><span class="side-dot"></span>配送计划</div>
+        <div class="side-item" data-pc="tms-dispatch"><span class="side-dot"></span>车辆调度</div>
+        <div class="side-item" data-pc="tms-execution"><span class="side-dot"></span>车辆执行</div>
+        <div class="side-item" data-pc="tms-monitor"><span class="side-dot"></span>调度监控</div>
+        <div class="side-item" data-pc="tms-vehicle-insurance"><span class="side-dot"></span>车辆保险</div>
+        <div class="side-item" data-pc="tms-vehicle-repair"><span class="side-dot"></span>车辆维修</div>
+        <div class="side-item" data-pc="tms-driver"><span class="side-dot"></span>司机管理</div>
+        <div class="side-item" data-pc="tms-trip"><span class="side-dot"></span>调度单详情</div>
+        <div class="side-item" data-pc="tms-orders"><span class="side-dot"></span>配送单查询</div>
+        <div class="side-item" data-pc="tms-order"><span class="side-dot"></span>配送单详情</div>
+      </div>
+      <div class="main" id="pcContent"></div>
+    </div>
+  </div>
+
+  <!-- ======================= Mobile ======================= -->
+  <div id="mobileMode">
+    <div class="notice">移动端采用 FastApp 风格（UniApp + Vue3 + Wot Design Uni）。角色下拉按员工类型切换：改造师傅 / 司机 / 调度管理 / PC人员 / OP人员 / 门店人员；PC 与 OP 默认看报表，不开放业务操作，且报表按岗位业务范围（品牌 / 门店 / 线路）过滤。登录页与「我的」页结构已复刻，AI 助手 / AI 模型一期隐藏或占位。</div>
+    <div class="mobile-wrap">
+      <div class="m-controls">
+        <h3>预览控制</h3>
+        <select id="roleSelect" onchange="setRole(this.value)">
+          <option value="tech">改造师傅（物流-维修）</option>
+          <option value="driver">司机（物流-司机）</option>
+          <option value="admin">管理员（物流调度/管理）</option>
+          <option value="pc">PC人员</option>
+          <option value="op">OP人员</option>
+          <option value="store">门店人员</option>
+        </select>
+        <div class="chips" id="mChips"></div>
+        <div class="footnote">点击左侧页面名切换；手机内底部导航可直接切换「首页 / 工作台 / 我的」。</div>
+      </div>
+      <div class="phone">
+        <div class="phone-inner">
+          <div class="statusbar"><span>9:41</span><span>5G · 100%</span></div>
+          <div class="m-screen" id="mScreen"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   中英文切换（i18n）
+   策略：整串精确匹配优先，未命中则按「长词优先」做子串替换，
+        以覆盖「待上门 3」「3 家门店」这类带数字的拼接文本。
+        单字词只参与精确匹配，避免误伤（张 / 家 / 米 / 件 / 套）。
+   ========================================================= */
+const I18N = {
+  /* ---------- 长句 / 说明 ---------- */
+  'PC 端共 16 个页面：现场服务工单 4 个 + 运输管理 12 个（7 个业务模块 + 司机 / 调度单 / 配送单支撑页）。车辆调度（支持新增 / 修改门店）、车辆执行、调度监控均在网页端；**配送单主数据与明细只读 iscewmsdb.omdeliver / omdeliveritem，本地只存执行状态**；报表一期只做移动端；岗位-员工类型配置并入 /system/permission。':
+    '16 PC pages: 4 for Field Service Work Orders + 12 for Transportation (7 business modules + driver / dispatch order / delivery note support pages). Vehicle dispatch (create / edit stores), vehicle execution and dispatch monitoring are all on the web; **delivery note master data and line items are read-only from iscewmsdb.omdeliver / omdeliveritem — only execution status is stored locally**; reports are mobile-only in phase 1; post-to-staff-type mapping is folded into /system/permission.',
+  '移动端采用 FastApp 风格（UniApp + Vue3 + Wot Design Uni）。角色下拉按员工类型切换：改造师傅 / 司机 / 调度管理 / PC人员 / OP人员 / 门店人员；PC 与 OP 默认看报表，不开放业务操作，且报表按岗位业务范围（品牌 / 门店 / 线路）过滤。登录页与「我的」页结构已复刻，AI 助手 / AI 模型一期隐藏或占位。':
+    'Mobile follows the FastApp style (UniApp + Vue3 + Wot Design Uni). The role dropdown switches by staff type: Technician / Driver / Dispatch Manager / PC Staff / OP Staff / Store Staff. PC and OP see reports by default with no business actions, filtered by post scope (brand / store / route). Login and Profile pages are mirrored; AI Assistant / AI Model are hidden or placeholders in phase 1.',
+  '一辆车可调度多家门店；门店按所选线路 / 日期自动带出（来源 iscewmsdb.omdeliver，仅 WhFlag<>100）。调度时不绑定配送单，司机接单后批量绑定。':
+    'One vehicle can serve multiple stores; stores are auto-filled by the selected route / date (source: iscewmsdb.omdeliver, WhFlag<>100 only). Delivery notes are not bound at dispatch time — the driver binds them in batch after accepting.',
+  '扫码结果即 omdeliver.sheetid，绑定成功回写 WhFlag=100；已 WhFlag=100、重复扫描、绑定他人调度单均拒绝。无条码时可在上方门店清单直接勾选提交。':
+    'The scan result is omdeliver.sheetid; a successful bind writes back WhFlag=100. Already bound (WhFlag=100), duplicate scans and binding to another driver trip are all rejected. Without a barcode, tick stores in the list above and submit.',
+  '原型说明：视觉沿用 FastApp 截图；实际登录走 ERP 账号与 /api/auth/login；滑块验证码不启用，后端不新增 captcha 接口；一期发布 App 包。':
+    'Prototype note: visuals follow the FastApp screenshots. Real login uses the ERP account via /api/auth/login; slider captcha is disabled and no captcha API is added; phase 1 ships an App package.',
+  '已确认修改直接写回 iscemdm.bmcar；可写字段白名单待项目方提供，白名单之外字段只读不开放编辑。车辆线路单独在「配送线路」只读查看。':
+    'Confirmed: edits are written straight back to iscemdm.bmcar. The writable field whitelist is pending from the project side; fields outside it are read-only. Vehicle routes are viewed read-only under Route.',
+  '主数据源 iscemdm.bmcar：支持查询与修改，修改直接回写 bmcar（白名单字段），不新增、不删除、不改原表结构':
+    'Master source iscemdm.bmcar: query and edit supported; edits write directly back to bmcar (whitelisted fields); no create, no delete, no schema change',
+  '已确认修改直接写回 iscemdm.bmcar；可写字段白名单待项目方提供，白名单之外字段只读不开放编辑。车辆线路单独在「配送线路」只读查看。':
+    'Confirmed: edits go straight back to iscemdm.bmcar; the writable field whitelist is pending; fields outside it are read-only. Vehicle routes are viewed read-only under Route.',
+  '门店明细与配送执行（ops_tms_trip_store 1 : N ops_tms_delivery_exec）':
+    'Store lines & delivery execution (ops_tms_trip_store 1 : N ops_tms_delivery_exec)',
+  '新增 / 修改调度单：选车辆 + 司机 + 出车日期 + 线路，按运输计划自动带出门店；修改主要是调整门店清单':
+    'Create / edit a dispatch order: vehicle + driver + departure date + route; stores are auto-filled from the transport plan; edits mainly adjust the store list',
+  '新建服务工单：四类服务 + 门店品牌 + 门店店号带出 / 办公室手工录入 + 地址 / 联系人 / 电话必填':
+    'New service work order: 4 service types + store brand + store code auto-fill / manual office entry + address / contact / phone required',
+  '关单校验在服务端执行（从 ops_tms_trip_store 逐店检查，不按配送单数）；按钮置灰只做展示。':
+    'Close validation runs server-side (checks store by store from ops_tms_trip_store, not by delivery note count); the greyed button is display only.',
+  '调度单状态 10 待接单时可直接修改门店；已接单（20 及以后）需先「撤销接单」再调整，保存时后端二次校验。':
+    'Stores can be edited while the dispatch order is 10 Pending Accept; once accepted (20+), revoke acceptance first — the backend re-validates on save.',
+  'App 无派车功能；调度单由网页端创建并指派。接单后进入「绑定配送单」，调度已带出门店清单。':
+    'No dispatching in the App; dispatch orders are created and assigned on the web. After accepting, go to Bind Delivery Notes — stores are already filled by dispatch.',
+  '定位失败时不允许打卡；App 真机需声明定位权限；域名证书后续购买，正式版切 HTTPS。':
+    'Check-in is blocked when positioning fails; the App must declare location permission on real devices; the domain certificate is purchased later — production switches to HTTPS.',
+  '本趟门店明细（ops_tms_trip_store，按计划自动带出，可增删 / 调序）':
+    'Store lines for this trip (ops_tms_trip_store, auto-filled from plan, add / remove / reorder)',
+  '扫码框示意 · 扫描外部配送单条码，解析结果 = omdeliver.sheetid':
+    'Scan frame · scan the external delivery barcode; parsed result = omdeliver.sheetid',
+  '沿用原方案：iscemdmdb.osline / linecust，只查询不增删改':
+    'Follows the original design: iscemdmdb.osline / linecust — query only, no create / update / delete',
+  '维修日期 / 单位 / 项目 / 里程 / 费用 / 凭证，写 bidb 扩展表':
+    'Repair date / shop / items / mileage / cost / voucher, written to the bidb extension table',
+  '水印内容：工单号 + 服务端时间 + 改造师傅 + 经纬度 + 现场拍摄标识。':
+    'Watermark: work order no. + server time + technician + lat/lng + on-site capture mark.',
+  '点击左侧页面名切换；手机内底部导航可直接切换「首页 / 工作台 / 我的」。':
+    'Click a page name on the left to switch; the bottom nav inside the phone switches Home / Workbench / Profile.',
+  'UI 原型 · 对应设计文档 v2.0 · 仅展示页面结构与视觉，不接后端':
+    'UI prototype · matches design doc v1.7 · shows page structure and visuals only, no backend',
+  '网页端调度生成并带出门店；司机接单后批量绑定配送单，逐店送达，全完成后关单':
+    'Dispatch is created on the web and fills in stores; the driver accepts, binds delivery notes in batch, delivers store by store, and closes when all are done',
+  '配送线路数据只读，不做新增 / 修改 / 删除；车辆调度可引用线路 ID。':
+    'Route data is read-only — no create / edit / delete; vehicle dispatch can reference a route ID.',
+  '保险到期日管理：30 天内到期高亮提醒；保单信息写 bidb 扩展表':
+    'Insurance expiry management: policies expiring within 30 days are highlighted; policy data is written to the bidb extension table',
+  '地址 / 联系人 / 电话三者必填：门店由系统带出，办公室手工录入。':
+    'Address / contact / phone are all required: stores are auto-filled, offices are entered manually.',
+  '管理员查看全部工单进度，派工 / 改派 / 关单 / 退回 / 作废':
+    'Admins view all work order progress: dispatch / reassign / close / return / void',
+  '按调度单监控接单 / 绑定 / 出车 / 逐店送达 / 关单进度':
+    'Monitor accept / bind / depart / per-store delivery / close progress by dispatch order',
+  '申请信息 + 派工 + GPS 打卡 + 水印照片墙 + 时间线':
+    'Request info + dispatch + GPS check-in + watermarked photo wall + timeline',
+  '先选择计划月份 YYYY-MM，再导入该月配送计划 Excel':
+    'Pick the plan month YYYY-MM first, then import that month transport plan Excel',
+  '明细不落本地表，随外部数据实时变化；本地只保存送达状态与留痕。':
+    'Line items are not stored locally and follow the external data live; only delivery status and audit trail are kept locally.',
+  '网页端看所有车的状态、当前司机、绑定配送单与送达进度':
+    'See every vehicle status, current driver, bound delivery notes and delivery progress on the web',
+  '的记录。Excel 导入仅作补充 / 校正留痕。':
+    ' records. Excel import only serves as a supplement / correction trail.',
+  '该门店下全部配送单都达 40/51 才算门店完成':
+    'a store is complete only when all its delivery notes reach 40/51',
+  '按门店判定：门店下全部配送单达 40/51 才算该店完成':
+    'Judged per store: a store is complete only when all its delivery notes reach 40/51',
+  '门店是送货完成单位：同一门店可挂多张配送单，':
+    'The store is the delivery completion unit: one store can hold multiple delivery notes, ',
+  '办公室名称 / 地址（选办公室时手工录入）':
+    'Office name / address (manual entry when Office is selected)',
+  '司机 · 仅看本人 · App 无派车入口':
+    'Driver · own records only · no dispatching in the App',
+  '还有 2 家门店未送达完成，暂不能关单。':
+    '2 stores are not fully delivered yet — cannot close for now.',
+  '一款兼具设计美学与高效开发的后台系统':
+    'A backend system combining design aesthetics with efficient development',
+  '浙江省杭州市西湖区文三路 100 号':
+    'No.100 Wensan Rd, Xihu District, Hangzhou, Zhejiang',
+  '门店店号带出信息 / 办公室手工录入':
+    'Store code auto-fill / manual office entry',
+  '司机接单（门店清单已带出 3 家）':
+    'Driver accepted (3 stores already filled)',
+  '现场服务工单 & 运输管理':
+    'Field Service Work Orders & Transportation',
+  '…… 其余 9 箱略（分页加载）':
+    '… 9 more boxes omitted (paged)',
+  '成果照片（≥3 张，服务端水印）':
+    'Result photos (≥3, server-side watermark)',
+  '改造师傅到场打卡，GPS 已记录':
+    'Technician checked in on site, GPS recorded',
+  '杭州西湖店送达完成，凭证 2 张':
+    'Hangzhou Xihu Store delivered, 2 vouchers',
+  '门店自动带出 / 办公室手工录入':
+    'Store auto-fill / office manual entry',
+  '司机出车打卡，GPS 已记录':
+    'Driver departed, GPS recorded',
+  '司机必须有内部 ERP 账号':
+    'Drivers must have an internal ERP account',
+  '改造师傅仅看到派给自己的工单':
+    'Technicians only see work orders assigned to them',
+  '货架已安装完成，现场已清理。':
+    'Shelves installed, site cleaned up.',
+  '选办公室时手工录入名称与地址':
+    'Enter name and address manually when Office is selected',
+  '12 月上门服务排班已发布':
+    'December on-site service roster published',
+  '配送单不落本地表：主信息读':
+    'Delivery notes are not stored locally: master data read from ',
+  '11 月配送计划导入完成':
+    'November transport plan import completed',
+  '未完成门店（按门店聚合）':
+    'Incomplete stores (grouped by store)',
+  '背景、现场情况、期望结果':
+    'Background, on-site situation, expected outcome',
+  '系统从门店主数据带出':
+    'Auto-filled from store master data',
+  '查看 30 天内到期':
+    'View expiring within 30 days',
+  '生成调度单并指派司机':
+    'Create dispatch order and assign driver',
+  '送达凭证（≥1 张）':
+    'Delivery voucher (≥1)',
+  '下载 16 列模板':
+    'Download 16-column template',
+  '请在品牌字典中选择':
+    'Select from the brand dictionary',
+  '按角色展示任务入口':
+    'Task entries by role',
+  '更换轮胎、常规保养':
+    'Tire replacement, routine maintenance',
+  '上海市浦东新区…':
+    'Pudong New Area, Shanghai…',
+  '全部数据（汇总）':
+    'All data (aggregated)',
+  '完成绑定，待出车':
+    'Binding complete, awaiting departure',
+  '简要描述服务内容':
+    'Briefly describe the service',
+  '车辆年检到期提醒':
+    'Vehicle inspection expiry reminder',
+  '门店点位地图示意':
+    'Store location map placeholder',
+  '出车点地图示意':
+    'Departure point map placeholder',
+  '按线路重新带出':
+    'Refill by route',
+  '杭州市滨江区…':
+    'Binjiang District, Hangzhou…',
+  '杭州市西湖区…':
+    'Xihu District, Hangzhou…',
+  '物流调度/管理':
+    'Logistics Dispatch/Mgmt',
+  '派给我的工单':
+    'Work orders assigned to me',
+  '我提交的工单':
+    'Work orders I submitted',
+  '单文件 ≤10MB / ≤5000 行 / 仅 xlsx':
+    'Single file ≤10MB / ≤5000 rows / xlsx only',
+  '管理员派工给 li.si，上门日期 2026-12-02':
+    'Admin dispatched to li.si, visit date 2026-12-02',
+  '按员工类型显示数据范围；PC / OP 人员的默认首页':
+    'Data scope shown by staff type; default home for PC / OP staff',
+  '杭州滨江店要求 11-29 11:30 前送达':
+    'Hangzhou Binjiang Store requires delivery before 11-29 11:30',
+  '箱数明细（实时读 omdeliveritem · 共 12 箱）':
+    'Box details (live from omdeliveritem · 12 boxes)',
+  '门店名称 / 地址 / 联系人 / 电话（按店号自动带出，只读）':
+    'Store name / address / contact / phone (auto-filled by store code, read-only)',
+  '本月计划门店（数据源 iscewmsdb.omdeliver）':
+    'Planned stores this month (source: iscewmsdb.omdeliver)',
+  '批量绑定 3 张配送单（回写 WhFlag=100）':
+    'Batch bound 3 delivery notes (WhFlag=100 written back)',
+  '批量绑定 3 张配送单，回写 WhFlag=100':
+    'Batch bound 3 delivery notes, WhFlag=100 written back',
+  'FS-20261128-0001 已派给您，上门日期 12-02':
+    'FS-20261128-0001 assigned to you, visit date 12-02',
+  'FS-20261127-0009 已由管理员关单':
+    'FS-20261127-0009 closed by admin',
+  '该门店下全部配送单都达 40/51 才算门店完成':
+    'a store is complete only when all its delivery notes reach 40/51',
+  '配送单不落本地表：主信息读 iscewmsdb.omdeliver，箱数 / 明细读 iscewmsdb.omdeliveritem（COUNT(DISTINCT lpnname)）。关联成功回写 WhFlag=100，后端后续只处理 WhFlag<>100 的记录。Excel 导入仅作补充 / 校正留痕。':
+    'Delivery notes are not stored locally: master data from iscewmsdb.omdeliver, boxes / line items from iscewmsdb.omdeliveritem (COUNT(DISTINCT lpnname)). A successful link writes back WhFlag=100; the backend only processes WhFlag<>100 records afterwards. Excel import only serves as a supplement / correction trail.',
+  '一辆车可调度多家门店；门店按所选线路 / 日期自动带出（来源 iscewmsdb.omdeliver，仅 WhFlag<>100）。调度时不绑定配送单，司机接单后批量绑定。':
+    'One vehicle can serve multiple stores; stores are auto-filled by the selected route / date (source: iscewmsdb.omdeliver, WhFlag<>100 only). Delivery notes are not bound at dispatch time — the driver binds them in batch after accepting.',
+  '主信息来自 omdeliver，箱数 / 明细来自 omdeliveritem；执行状态与留痕来自 ops_tms_delivery_exec':
+    'Master data from omdeliver; boxes / line items from omdeliveritem; execution status and audit trail from ops_tms_delivery_exec',
+  '实时读取 iscewmsdb.omdeliver，按月份 / 门店 / 状态筛选；箱数与明细来自 omdeliveritem':
+    'Reads iscewmsdb.omdeliver in real time, filtered by month / store / status; boxes and line items come from omdeliveritem',
+  '幂等规则：同一月份内 external_no 重复跳过不覆盖；不同月份允许相同 external_no 各自建单。':
+    'Idempotency: duplicate external_no within the same month is skipped, not overwritten; the same external_no in different months creates separate records.',
+  '扫码框示意 · 扫描外部配送单条码，解析结果 = omdeliver.sheetid':
+    'Scan frame · scan the external delivery barcode; parsed result = omdeliver.sheetid',
+  '；进度 1/3 按门店计，不按配送单计。停靠顺序只取 ops_tms_trip_store.stop_seq。':
+    '; progress 1/3 counts stores, not delivery notes. Stop order comes only from ops_tms_trip_store.stop_seq.',
+
+  /* ---------- 页面名 / 菜单 ---------- */
+  '现场服务工单 / 我的申请':'Field Service / My Requests',
+  '现场服务工单 / 派工监控台':'Field Service / Dispatch Monitor',
+  '现场服务工单 / 我的任务':'Field Service / My Tasks',
+  '现场服务工单 / 工单详情':'Field Service / Work Order Detail',
+  '运输管理 / 车辆资料':'Transportation / Vehicle Data',
+  '运输管理 / 配送线路':'Transportation / Delivery Route',
+  '运输管理 / 配送计划':'Transportation / Transport Plan',
+  '运输管理 / 车辆调度':'Transportation / Vehicle Dispatch',
+  '运输管理 / 车辆执行':'Transportation / Vehicle Execution',
+  '运输管理 / 调度监控':'Transportation / Dispatch Monitor',
+  '运输管理 / 车辆保险':'Transportation / Vehicle Insurance',
+  '运输管理 / 车辆维修':'Transportation / Vehicle Repair',
+  '运输管理 / 司机管理':'Transportation / Driver Management',
+  '运输管理 / 调度单详情':'Transportation / Dispatch Order Detail',
+  '运输管理 / 配送单查询':'Transportation / Delivery Note Search',
+  '运输管理 / 配送单详情':'Transportation / Delivery Note Detail',
+  '现场服务工单':'Field Service Work Order',
+  '运输管理':'Transportation',
+  '派工监控台':'Dispatch Monitor',
+  '我的申请':'My Requests',
+  '我的任务':'My Tasks',
+  '我的工单':'My Work Orders',
+  '我的调度单':'My Dispatch Orders',
+  '我的报表':'My Reports',
+  '我的绩效':'My Performance',
+  '我的工单报表':'My Work Order Report',
+  '我的运输绩效':'My Transport Performance',
+  '车辆资料（查询 / 修改）':'Vehicle Data (query / edit)',
+  '车辆资料（来源 iscemdm.bmcar）':'Vehicle data (source: iscemdm.bmcar)',
+  '车辆调度（网页端）':'Vehicle Dispatch (web)',
+  '车辆执行（网页端监控）':'Vehicle Execution (web monitor)',
+  '调度监控（全部车辆状态）':'Dispatch Monitor (all vehicles)',
+  '配送线路（只读）':'Delivery Route (read-only)',
+  '配送单查询':'Delivery Note Search',
+  '配送单详情':'Delivery Note Detail',
+  '调度单详情':'Dispatch Order Detail',
+  '调度详情':'Dispatch Detail',
+  '工单详情':'Work Order Detail',
+  '工单管理':'Work Order Management',
+  '工单报表':'Work Order Report',
+  '运输报表':'Transport Report',
+  '运输绩效':'Transport Performance',
+  '报表中心':'Report Center',
+  '报表范围':'Report Scope',
+  '报表':'Report',
+  '车辆资料':'Vehicle Data',
+  '车辆保险':'Vehicle Insurance',
+  '车辆维修':'Vehicle Repair',
+  '车辆调度':'Vehicle Dispatch',
+  '车辆执行':'Vehicle Execution',
+  '调度监控':'Dispatch Monitor',
+  '配送线路':'Delivery Route',
+  '配送计划':'Transport Plan',
+  '配送单进度':'Delivery Note Progress',
+  '配送单':'Delivery Note',
+  '调度单信息':'Dispatch Order Info',
+  '调度单':'Dispatch Order',
+  '月度配送计划':'Monthly Transport Plan',
+  '车辆状态总览':'Vehicle Status Overview',
+  '执行状态':'Execution Status',
+  '执行进度':'Execution Progress',
+  '司机管理':'Driver Management',
+  '司机档案':'Driver Profile',
+  '线路列表':'Route List',
+  '线路名称':'Route Name',
+  '线路编码':'Route Code',
+  '基本信息':'Basic Info',
+  '可维护字段':'Editable Fields',
+  '保险记录':'Insurance Records',
+  '维修记录':'Repair Records',
+  '导入批次':'Import Batch',
+  '流转时间线':'Flow Timeline',
+  '时间线':'Timeline',
+  '轨迹':'Track',
+  '预览控制':'Preview Controls',
+  '快捷入口':'Quick Access',
+  '最近动态':'Recent Activity',
+  '最近定位':'Last Location',
+  '通知公告':'Announcements',
+  '站内消息':'In-app Messages',
+  '消息':'Messages',
+  '设置':'Settings',
+  '个人资料':'Profile',
+  '修改密码':'Change Password',
+  '关于我们':'About Us',
+  '退出登录':'Sign Out',
+  '账号登录':'Account Login',
+  '请输入密码':'Enter password',
+  '忘记密码?':'Forgot password?',
+  '记住密码':'Remember password',
+  '工作台':'Workbench',
+  '首页':'Home',
+  '我的':'Profile',
+  '登录':'Sign In',
+  '登 录':'Sign In',
+  '移动端 FastApp':'Mobile FastApp',
+  'PC 端':'PC',
+  'PC人员':'PC Staff',
+  'PC运营':'PC Operations',
+  'OP人员':'OP Staff',
+  'OP运营':'OP Operations',
+  '门店人员':'Store Staff',
+  '改造师傅':'Technician',
+  '改造师傅（物流-维修）':'Technician (Logistics - Repair)',
+  '改造师傅 · 仅看本人':'Technician · own records only',
+  '司机（物流-司机）':'Driver (Logistics - Driver)',
+  '管理员（物流调度/管理）':'Admin (Logistics Dispatch/Mgmt)',
+  '管理员':'Admin',
+  '物流-维修':'Logistics - Repair',
+  '物流-司机':'Logistics - Driver',
+  'AI助手':'AI Assistant',
+  'AI模型':'AI Model',
+
+  /* ---------- 标题 / 卡片 ---------- */
+  '新建服务工单（表单示意）':'New Service Work Order (form mock)',
+  '新建服务工单':'New Service Work Order',
+  '全部工单':'All Work Orders',
+  '车辆状态总览':'Vehicle Status Overview',
+  '本趟门店明细':'Store lines for this trip',
+  '本趟门店清单':'Stores for this trip',
+  '本趟门店':'Stores this trip',
+  '本趟配送单':'Delivery notes this trip',
+  '门店清单':'Store list',
+  '门店明细与配送执行':'Store lines & delivery execution',
+  '门店与配送执行':'Store & delivery execution',
+  '未完成门店':'Incomplete Stores',
+  '已完成门店':'Completed Stores',
+  '送达 GPS 与凭证':'Delivery GPS & Vouchers',
+  '箱数明细':'Box Details',
+  '流转时间线':'Flow Timeline',
+  '司机档案':'Driver Profile',
+  '车辆资料':'Vehicle Data',
+  '调度单信息':'Dispatch Order Info',
+  '基本信息':'Basic Info',
+  '签到信息':'Check-in Info',
+
+  /* ---------- 状态词 ---------- */
+  '待派工':'Pending Dispatch',
+  '待调度':'Pending Dispatch',
+  '待接单':'Pending Accept',
+  '待绑定':'Pending Bind',
+  '待上门':'To Visit',
+  '待关单':'Pending Close',
+  '待处理工单':'Pending Work Orders',
+  '处理中工单':'Work Orders In Progress',
+  '已完成工单':'Completed Work Orders',
+  '已派工':'Dispatched',
+  '已接单待绑定':'Accepted, Awaiting Bind',
+  '已绑定待出车':'Bound, Awaiting Departure',
+  '已绑定':'Bound',
+  '已出车':'Departed',
+  '出车在途':'In Transit',
+  '在途':'In Transit',
+  '已送达':'Delivered',
+  '已关单':'Closed',
+  '已完结':'Completed',
+  '异常拒收':'Rejected',
+  '异常':'Exception',
+  '服务中':'In Service',
+  '未开始':'Not Started',
+  '已完成':'Completed',
+  '门店已完成':'Store Completed',
+  '照片已提交':'Photos Submitted',
+  '已提交照片':'Photos submitted',
+  '已水印':'Watermarked',
+  '已上传':'Uploaded',
+  '已获取':'Obtained',
+  '已记录':'Recorded',
+  '已关联（跳过）':'Linked (skipped)',
+  '已关联':'Linked',
+  '未关联':'Not linked',
+  '未读':'Unread',
+  '可用':'Available',
+  '可选':'Optional',
+  '只读':'Read-only',
+  '可修改':'Editable',
+  '在岗':'On Duty',
+  '停岗':'Suspended',
+  '启用':'Enabled',
+  '停用':'Disabled',
+  '自有':'Owned',
+  '外协':'Outsourced',
+  '有效':'Valid',
+  '成功':'Success',
+  '部分成功':'Partially Succeeded',
+  '错误':'Error',
+  '全部':'All',
+
+  /* ---------- 按钮 / 动作 ---------- */
+  '提交申请':'Submit Request',
+  '提交打卡':'Submit Check-in',
+  '发起申请':'New Request',
+  '标记完成':'Mark Complete',
+  '拍照提交':'Submit Photos',
+  '成果拍照':'Result Photos',
+  '扫码绑定':'Scan & Bind',
+  '绑定配送单':'Bind Delivery Notes',
+  '确认接单':'Confirm Accept',
+  '确认出车':'Confirm Departure',
+  '确认送达':'Confirm Delivery',
+  '整趟关单':'Close Trip',
+  '逐店送达':'Deliver Store by Store',
+  '到场打卡':'On-site Check-in',
+  '出车打卡':'Departure Check-in',
+  '去打卡':'Check In',
+  '打卡':'Check-in',
+  '接单':'Accept',
+  '派工':'Dispatch',
+  '改派':'Reassign',
+  '关单':'Close',
+  '出车':'Depart',
+  '送达':'Deliver',
+  '退回':'Return',
+  '处理':'Handle',
+  '查看':'View',
+  '查询':'Search',
+  '导出':'Export',
+  '重置':'Reset',
+  '修改':'Edit',
+  '编辑':'Edit',
+  '移除':'Remove',
+  '上移':'Up',
+  '详情':'Detail',
+  '保存修改':'Save Changes',
+  '生成调度单并指派司机':'Create Dispatch Order & Assign Driver',
+  '按线路重新带出':'Refill by Route',
+  '带出信息':'Auto-fill',
+  '输入店号 · 带出':'Enter store code · auto-fill',
+  '完成绑定，待出车':'Binding complete, awaiting departure',
+  '关单（置灰）':'Close (greyed)',
+  '查看资料':'View Data',
+  '查看门店':'View Stores',
+  '按月导入':'Import by Month',
+  '选择 Excel 导入':'Choose Excel to Import',
+  '+ 新建服务工单':'+ New Service Work Order',
+  '+ 追加门店':'+ Add Store',
+  '+ 新增司机':'+ Add Driver',
+  '+ 新增保险记录':'+ Add Insurance Record',
+  '+ 新增维修记录':'+ Add Repair Record',
+
+  /* ---------- 字段 / 表头 ---------- */
+  '服务类型':'Service Type',
+  '门店品牌':'Store Brand',
+  '服务地点':'Service Location',
+  '门店店号':'Store Code',
+  '门店名称':'Store Name',
+  '门店数':'Stores',
+  '门店进度':'Store Progress',
+  '门店 / 配送单':'Store / Delivery Note',
+  '店号 / 门店':'Store Code / Store',
+  '门店 custname':'Store custname',
+  '店号 custid':'Store code custid',
+  '店号':'Store Code',
+  '门店':'Store',
+  '办公室':'Office',
+  '办公室名称':'Office name',
+  '办公室名称 + 详细地址':'Office name + full address',
+  '地址':'Address',
+  '地址 / 联系人 / 电话':'Address / Contact / Phone',
+  '联系人':'Contact',
+  '联系人 / 电话':'Contact / Phone',
+  '电话':'Phone',
+  '手机':'Mobile',
+  '上门地址':'Visit Address',
+  '上门日期':'Visit Date',
+  '期望上门日期':'Expected Visit Date',
+  '期望日期':'Expected Date',
+  '送货地址':'Delivery Address',
+  '客户 / 门店':'Customer / Store',
+  '标题':'Title',
+  '问题描述 / 要求':'Problem Description / Requirements',
+  '完成说明':'Completion Note',
+  '备注':'Remark',
+  '申请人':'Applicant',
+  '签收人':'Signed By',
+  '签收时间':'Sign Time',
+  '签收凭证':'Signed Voucher',
+  '凭证':'Voucher',
+  '照片':'Photo',
+  '现场照片':'Site Photos',
+  '成果照片':'Result Photos',
+  '箱数':'Boxes',
+  '箱号':'Box No.',
+  '数量':'Qty',
+  '单位':'Unit',
+  '货号':'Item No.',
+  '品名':'Item Name',
+  '货主':'Owner',
+  '品牌':'Brand',
+  '类型':'Type',
+  '类型/品牌':'Type / Brand',
+  '状态':'Status',
+  '当前状态':'Current Status',
+  '状态 / 里程 / 备注':'Status / Mileage / Remark',
+  '全部状态':'All Statuses',
+  '全部类型':'All Types',
+  '来源':'Source',
+  '顺序':'Seq',
+  '操作':'Actions',
+  '时间':'Time',
+  '服务端时间':'Server time',
+  '定位':'Location',
+  '定位状态':'Location Status',
+  '精度':'Accuracy',
+  '里程':'Mileage',
+  '费用':'Cost',
+  '载重':'Load',
+  '车牌':'Plate',
+  '车牌号':'Plate No.',
+  '车牌 / 司机':'Plate / Driver',
+  '车牌号 / 车型':'Plate No. / Model',
+  '车牌号 / 维修单位':'Plate No. / Repair Shop',
+  '车牌号 / 保单号':'Plate No. / Policy No.',
+  '车辆':'Vehicle',
+  '车辆 / 司机':'Vehicle / Driver',
+  '车型':'Model',
+  '司机':'Driver',
+  '司机 *':'Driver *',
+  '车辆 *':'Vehicle *',
+  '姓名':'Name',
+  '姓名 / ERP账号':'Name / ERP Account',
+  'ERP账号':'ERP Account',
+  '配送线路 *':'Delivery Route *',
+  '计划出车日期':'Planned Departure Date',
+  '计划出车日期 *':'Planned Departure Date *',
+  '计划日期':'Plan Date',
+  '计划月份':'Plan Month',
+  '计划月份 *':'Plan Month *',
+  '配送日期':'Delivery Date',
+  '配送月份':'Delivery Month',
+  '配送日期 sheetdate':'Delivery date sheetdate',
+  '默认月份':'Default Month',
+  '导入人':'Imported By',
+  '批次号':'Batch No.',
+  '文件':'File',
+  '错误清单':'Error List',
+  '保险公司':'Insurer',
+  '保单号':'Policy No.',
+  '保单附件':'Policy Attachment',
+  '险种':'Coverage',
+  '保费':'Premium',
+  '保险到期日':'Insurance Expiry',
+  '投保起始日':'Coverage Start Date',
+  '维修日期':'Repair Date',
+  '维修单位':'Repair Shop',
+  '维修项目':'Repair Items',
+  '归属':'Ownership',
+  '工单号':'Work Order No.',
+  '工单数':'Work Orders',
+  '工单':'Work Order',
+  '调度单号 / 车牌 / 司机':'Dispatch No. / Plate / Driver',
+  '搜索工单号 / 标题':'Search work order no. / title',
+  '工单号 / 标题 / 改造师傅':'Work order no. / title / technician',
+  'sheetid 外部单号':'sheetid External No.',
+  '外部单号':'External No.',
+  '单价':'Unit Price',
+  '面积':'Area',
+
+  /* ---------- 指标 / 统计 ---------- */
+  '今日新增':'New today',
+  '含已打卡':'incl. checked-in',
+  '本月已关单':'Closed This Month',
+  '本月完成':'Completed This Month',
+  '按时率':'On-time Rate',
+  '按时完成率':'On-time Completion Rate',
+  '准点率':'On-time Rate',
+  '平均时长':'Avg. Duration',
+  '退回次数':'Returns',
+  '异常数':'Exceptions',
+  '已关单趟次':'Closed Trips',
+  '送达门店':'Delivered Stores',
+  '月度趋势':'Monthly Trend',
+  '综合趋势':'Overall Trend',
+  '当前月':'Current month',
+  '仅本人':'own records only',
+  '仅本人 / 本店':'Own records / own store',
+  '按岗位业务范围（品牌 / 门店 / 线路）':'By post scope (brand / store / route)',
+  '欢迎回来，':'Welcome back, ',
+
+  /* ---------- 业务名词 ---------- */
+  '安装':'Installation',
+  '维修':'Repair',
+  '保养':'Maintenance',
+  '其它':'Other',
+  '安装 ▾':'Installation ▾',
+  '门店 ▾':'Store ▾',
+  '请选择 ▾':'Please select ▾',
+  '计划带出':'From Plan',
+  '手工追加':'Manual Add',
+  '计划':'Plan',
+  '运输':'Transport',
+  '送货':'Delivery',
+  '订单':'Order',
+  '派工通知':'Dispatch Notice',
+  '送达提醒':'Delivery Reminder',
+  '工单已关单':'Work Order Closed',
+  '车辆年检到期提醒':'Vehicle inspection expiry reminder',
+  '驾驶证到期':'License Expiry',
+  '门店货架安装':'Store shelf installation',
+  '空调不制冷':'AC not cooling',
+  '货架已安装完成，现场已清理。':'Shelves installed, site cleaned up.',
+  '更换轮胎、常规保养':'Tire replacement, routine maintenance',
+  '刹车片更换':'Brake pad replacement',
+  '入户门套':'Entry door frame',
+  '踢脚线':'Skirting',
+  '门锁五金':'Lock hardware',
+  '厢式货车':'Box truck',
+  '平板车':'Flatbed',
+  '交强险':'Compulsory Insurance',
+  '商业险':'Commercial Insurance',
+  '某某保险':'ABC Insurance',
+  '某某汽修':'ABC Auto Repair',
+  '西湖集团':'Xihu Group',
+  '杭州城区线':'Hangzhou Urban Line',
+  '宁波城区线':'Ningbo Urban Line',
+  '品牌A':'Brand A',
+  '品牌B':'Brand B',
+  '品牌C':'Brand C',
+  '杭州西湖店':'Hangzhou Xihu Store',
+  '杭州滨江店':'Hangzhou Binjiang Store',
+  '宁波海曙店':'Ningbo Haishu Store',
+  '绍兴越城店':'Shaoxing Yuecheng Store',
+  '绍兴柯桥店':'Shaoxing Keqiao Store',
+  '孙七':'Sun Qi',
+  '周八':'Zhou Ba',
+  '吴九':'Wu Jiu',
+  '王女士':'Ms. Wang',
+  '陈女士':'Ms. Chen',
+  '张单':' note(s)',
+  '家门店':' stores',
+  '张配送单':' delivery notes',
+  '已绑定配送单':'Bound Delivery Notes',
+  '待绑定/在途':'Pending Bind / In Transit',
+  '待关单':'Pending Close',
+  '张单未完成':'note(s) incomplete',
+  '按店号自动带出（只读）':'Auto-filled by store code (read-only)',
+  '按店号带出':'auto-filled by store code',
+  '门店已完成':'Store Completed',
+  '门店进度':'Store Progress',
+  '1 张':'1 note',
+  '2 张':'2 notes',
+  '3 张':'3 notes',
+  '4 张':'4 notes',
+  '3 家':'3 stores',
+  '8 米':'8 m',
+  '1 杭州西湖店':'1 Hangzhou Xihu Store',
+  '2 杭州滨江店':'2 Hangzhou Binjiang Store',
+  '3 宁波海曙店':'3 Ningbo Haishu Store',
+  '共 3 家门店':'Total 3 stores',
+  '第 2 家':'2nd stop',
+  '0 张（接单后批量绑定）':'0 notes (batch bind after accept)',
+  '10 待接单':'10 Pending Accept',
+  '10 待绑定':'10 Pending Bind',
+  '20 已绑定待出车':'20 Bound, Awaiting Departure',
+  '30 在途':'30 In Transit',
+  '40 已送达':'40 Delivered',
+  '40 出车在途':'40 In Transit',
+  '50 待关单':'50 Pending Close',
+  '50 异常':'50 Exception',
+  '50 异常拒收':'50 Rejected',
+  '51 已完结':'51 Completed',
+  '100 已关联':'100 Linked',
+  '0 未关联':'0 Not linked',
+  'WhFlag：全部':'WhFlag: All',
+  '打卡时间：':'Check-in time: ',
+  '上门日期：':'Visit date: ',
+  '联系人：':'Contact: ',
+  '浙A·12345':'ZheA·12345',
+  '浙A·67890':'ZheA·67890',
+  '浙B·11111':'ZheB·11111',
+  '浙A·12345（可用）':'ZheA·12345 (available)',
+  '浙A·67890（可用）':'ZheA·67890 (available)',
+  'L-A 杭州城区线':'L-A Hangzhou Urban Line',
+  'L-B 宁波城区线':'L-B Ningbo Urban Line',
+  '11月配送计划.xlsx':'Nov-transport-plan.xlsx',
+  '补充计划.xlsx':'supplement-plan.xlsx',
+  '120.155074, 30.274085 · 精度 8m':'120.155074, 30.274085 · accuracy 8m',
+  '120.130, 30.260 · 精度 6m':'120.130, 30.260 · accuracy 6m',
+  '已获取 · 精度 6m':'Obtained · accuracy 6m',
+  '打卡时间：2026-12-02 09:32':'Check-in time: 2026-12-02 09:32',
+  '打卡时间：2026-12-02 09:32 · 精度 8m':'Check-in time: 2026-12-02 09:32 · accuracy 8m',
+  '整趟 GPS · 调度单 30→40':'Trip GPS · dispatch order 30→40',
+  '杭州滨江店 · 配送单 30→40':'Hangzhou Binjiang Store · delivery note 30→40',
+  '服务端时间 + GPS':'Server time + GPS',
+  '到场打卡 GPS':'On-site check-in GPS',
+  '打卡 GPS':'Check-in GPS',
+  '无新增 / 删除':'No create / delete',
+  '一期不开放':'Not available in phase 1',
+  '导出 / 打印':'Export / Print',
+  '地图点位示意':'Map placeholder',
+  '地图点位示意120.155074, 30.274085':'Map placeholder 120.155074, 30.274085',
+  '照片1':'Photo 1','照片2':'Photo 2','照片3':'Photo 3',
+  '照片 1':'Photo 1','照片 2':'Photo 2','照片 3':'Photo 3',
+  '现场照片 1':'Site photo 1','现场照片 2':'Site photo 2','现场照片 3':'Site photo 3',
+  '凭证 1':'Voucher 1','凭证 2':'Voucher 2',
+  '签收凭证 1':'Signed voucher 1','签收凭证 2':'Signed voucher 2',
+  '王女士 / 138****0000':'Ms. Wang / 138****0000',
+  '陈女士 / 138****1111':'Ms. Chen / 138****1111',
+  '浙A·12345 / 孙七':'ZheA·12345 / Sun Qi',
+  '孙七 · sun.qi':'Sun Qi · sun.qi',
+  '周八 · zhou.ba':'Zhou Ba · zhou.ba',
+  'TC-20261128-0001 · 40 出车在途':'TC-20261128-0001 · 40 In Transit',
+  'TC-20261128-0003 · 10 待接单':'TC-20261128-0003 · 10 Pending Accept',
+  'TC-20261128-0003 · 允许多张':'TC-20261128-0003 · multiple allowed',
+  '调度单详情 · TC-20261128-0001':'Dispatch Order Detail · TC-20261128-0001',
+  '执行进度 · TC-20261128-0001':'Execution Progress · TC-20261128-0001',
+  '工单详情 · FS-20261128-0001':'Work Order Detail · FS-20261128-0001',
+  '配送单详情 · PO-1101':'Delivery Note Detail · PO-1101',
+  '浙A·12345 · 3 家门店 · 1/3 已送达':'ZheA·12345 · 3 stores · 1/3 delivered',
+  '浙A·67890 · 2 家门店 · 2/2 已送达':'ZheA·67890 · 2 stores · 2/2 delivered',
+  '浙A·67890 · 待接单 · 网页端已指派':'ZheA·67890 · Pending Accept · assigned on web',
+  '安装 · 品牌A · 12-02 上门':'Installation · Brand A · visit 12-02',
+  '维修 · 品牌C · 今日上门':'Repair · Brand C · visit today',
+  '保养 · 品牌A · 已提交照片':'Maintenance · Brand A · photos submitted',
+  '安装 / 品牌A':'Installation / Brand A',
+  '维修 / 品牌B':'Repair / Brand B',
+  '维修 / 品牌C':'Repair / Brand C',
+  '保养 / 品牌A':'Maintenance / Brand A',
+  '安装 · 品牌A':'Installation · Brand A',
+  '基本信息（只读 · omdeliver）':'Basic Info (read-only · omdeliver)',
+  '（1 张单）':'(1 note)',
+  '（2 张单）':'(2 notes)',
+  '（调度带出）':' (from dispatch)',
+  '（只读）':' (read-only)',
+  '（按店号带出）':' (auto-filled by store code)',
+  '（接单后批量绑定）':' (batch bind after accept)',
+  '门店是送货完成单位：同一门店可挂多张配送单，':'The store is the delivery completion unit: one store can hold multiple delivery notes, ',
+
+  /* ---------- 补充词条（覆盖率校验后补齐） ---------- */
+  '送达完成':' delivered',
+  '服务端水印':'server-side watermark',
+  '明细读':'line items read from ',
+  '关联成功回写':'On successful link, write back ',
+  '只处理':'only processes ',
+  '提交':'Submit',
+  '进度':'Progress',
+  '输入':'Enter ',
+  '完成':'Completed',
+  '处理':'Handle',
+  '关联':'Link',
+  '成功':'Success',
+  '回写':'write back',
+  '水印':'watermark',
+  '要求到货':'Required Arrival',
+  '总行':'HQ',
+  '拍照':'Photo',
+  '页面':'Page',
+  '件':'pcs',
+  '套':'set',
+  '米':'m',
+  '箱':'boxes',
+  '张':'notes',
+  '家':'stores',
+  '申请人提交工单':'Applicant submits work order',
+  '杭州市西湖区文三路 100 号（按店号带出）':'No.100 Wensan Rd, Xihu District, Hangzhou (auto-filled by store code)',
+  '成果照片 ≥3 张，服务端水印':'Result photos ≥3, server-side watermark',
+  '送达进度':'Delivery Progress',
+  '超级管理员':'Super Admin',
+  '司机接单':'Driver accepted',
+  '批量绑定':'Batch bound',
+  '已出车':'Departed',
+  '份':'pcs',
+  '1 份':'1 pc',
+  '2 份':'2 pcs',
+  '3 份':'3 pcs',
+  '输入店号':'Enter store code',
+  '，后端后续只处理':', the backend afterwards only processes ',
+  '，箱数 / 明细读':', boxes / line items read from ',
+  '）。关联成功回写':'); on successful link, write back ',
+  '一辆车可调度多家门店；门店按所选线路 / 日期自动带出（来源 iscewmsdb.omdeliver，仅 WhFlag&lt;&gt;100）。调度时不绑定配送单，司机接单后批量绑定。':
+    'One vehicle can serve multiple stores; stores are auto-filled by the selected route / date (source: iscewmsdb.omdeliver, WhFlag<>100 only). Delivery notes are not bound at dispatch time — the driver binds them in batch after accepting.'
+};
+
+const I18N_KEYS = Object.keys(I18N).sort((a,b)=>b.length-a.length);
+function readLang(){
+  try { return localStorage.getItem('proto-lang') || 'zh'; } catch(e){ return 'zh'; }
+}
+function saveLang(v){
+  try { localStorage.setItem('proto-lang', v); } catch(e){}
+}
+let LANG = readLang();
+let currentPcId = 'wo-apply';
+
+function trCore(s){
+  if(!s) return s;
+  if(Object.prototype.hasOwnProperty.call(I18N, s)) return I18N[s];
+  let out = s;
+  for(const k of I18N_KEYS){
+    if(k.length < 2) continue;              // 单字只做精确匹配
+    if(out.indexOf(k) !== -1) out = out.split(k).join(I18N[k]);
+  }
+  return out;
+}
+function trText(raw){
+  if(!raw) return raw;
+  const m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  if(!m) return raw;
+  return m[1] + trCore(m[2]) + m[3];
+}
+function applyI18n(root){
+  if(LANG !== 'en') return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(n){
+      const p = n.parentNode;
+      if(!p) return NodeFilter.FILTER_REJECT;
+      const tag = p.nodeName;
+      if(tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+      return /[\u4e00-\u9fa5]/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
+  });
+  const nodes = [];
+  while(walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(n => { n.nodeValue = trText(n.nodeValue); });
+  root.querySelectorAll('[placeholder]').forEach(el => { el.placeholder = trText(el.placeholder); });
+  root.querySelectorAll('[title]').forEach(el => { el.title = trText(el.title); });
+  root.querySelectorAll('input[value]').forEach(el => {
+    const t = (el.getAttribute('type') || 'text').toLowerCase();
+    if(t === 'date' || t === 'number' || t === 'month' || t === 'time') return;
+    const v = el.getAttribute('value');
+    if(!v) return;
+    const nv = trText(v);
+    el.setAttribute('value', nv);
+    el.value = nv;
+  });
+}
+function setLang(lang){
+  LANG = (lang === 'en') ? 'en' : 'zh';
+  saveLang(LANG);
+  document.documentElement.lang = (LANG === 'en') ? 'en' : 'zh-CN';
+  const zh = document.getElementById('langZh'), en = document.getElementById('langEn');
+  if(zh && en){ zh.classList.toggle('active', LANG==='zh'); en.classList.toggle('active', LANG==='en'); }
+  rerenderAll();
+}
+function rerenderAll(){
+  if(typeof currentPcId !== 'undefined' && currentPcId) renderPc(currentPcId);
+  if(typeof currentScreen !== 'undefined' && currentScreen) go(currentScreen);
+  applyI18n(document.body);
+}
+
+/* =========================================================
+   PC 页面
+   ========================================================= */
+const pcPages = {
+  'wo-apply': {
+    crumb:'现场服务工单 / 我的申请',
+    title:'我的申请', desc:'新建服务工单：四类服务 + 门店品牌 + 门店店号带出 / 办公室手工录入 + 地址 / 联系人 / 电话必填',
+    html:`
+      <div class="toolbar"><button class="btn primary">+ 新建服务工单</button><input placeholder="搜索工单号 / 标题"><button class="btn">查询</button></div>
+      <div class="card"><h3>新建服务工单（表单示意）</h3>
+        <div class="form-grid">
+          <div class="field"><label>服务类型 <span class="required">*</span></label><select><option>安装</option><option>维修</option><option>保养</option><option>其它</option></select></div>
+          <div class="field"><label>门店品牌 <span class="required">*</span></label><select><option>请在品牌字典中选择</option></select></div>
+          <div class="field"><label>服务地点 <span class="required">*</span></label><select><option>门店</option><option>办公室</option></select></div>
+          <div class="field"><label>门店店号 <span class="required">*</span></label><input placeholder="输入店号"><button class="btn small">带出信息</button></div>
+          <div class="field full"><label>门店名称 / 地址 / 联系人 / 电话（按店号自动带出，只读）</label><input placeholder="系统从门店主数据带出" readonly></div>
+          <div class="field full"><label>办公室名称 / 地址（选办公室时手工录入）</label><input placeholder="办公室名称 + 详细地址"></div>
+          <div class="field full"><label>标题 <span class="required">*</span></label><input placeholder="简要描述服务内容"></div>
+          <div class="field full"><label>问题描述 / 要求 <span class="required">*</span></label><textarea placeholder="背景、现场情况、期望结果"></textarea></div>
+          <div class="field full"><label>上门地址 <span class="required">*</span></label><input placeholder="门店自动带出 / 办公室手工录入"></div>
+          <div class="field"><label>联系人 <span class="required">*</span></label><input></div>
+          <div class="field"><label>电话 <span class="required">*</span></label><input></div>
+          <div class="field"><label>客户 / 门店</label><input></div>
+          <div class="field"><label>期望上门日期</label><input type="date"></div>
+        </div>
+        <div style="margin-top:14px"><button class="btn primary">提交申请</button> <button class="btn">重置</button></div>
+      </div>
+      <div class="card"><h3>我提交的工单</h3>
+        <table><thead><tr><th>工单号</th><th>类型</th><th>品牌</th><th>标题</th><th>状态</th><th>期望日期</th><th>操作</th></tr></thead><tbody>
+          <tr><td>FS-20261128-0001</td><td>安装</td><td>品牌A</td><td>门店货架安装</td><td><span class="badge b2">已派工</span></td><td>2026-12-02</td><td><button class="btn small">详情</button></td></tr>
+          <tr><td>FS-20261127-0008</td><td>维修</td><td>品牌B</td><td>空调不制冷</td><td><span class="badge b5">已关单</span></td><td>2026-11-29</td><td><button class="btn small">详情</button></td></tr>
+        </tbody></table>
+      </div>`
+  },
+  'wo-monitor': {
+    crumb:'现场服务工单 / 派工监控台',
+    title:'派工监控台', desc:'管理员查看全部工单进度，派工 / 改派 / 关单 / 退回 / 作废',
+    html:`
+      <div class="grid cols4">
+        <div class="stat"><div class="label">待派工</div><div class="value">12</div><div class="trend">今日新增 3</div></div>
+        <div class="stat"><div class="label">服务中</div><div class="value">8</div><div class="trend">含已打卡 5</div></div>
+        <div class="stat"><div class="label">待关单</div><div class="value">6</div><div class="trend">照片已提交</div></div>
+        <div class="stat"><div class="label">本月已关单</div><div class="value">47</div><div class="trend">按时率 92%</div></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>全部工单</h3>
+        <div class="toolbar"><select><option>全部状态</option><option>待派工</option><option>服务中</option></select><select><option>全部类型</option></select><input placeholder="工单号 / 标题 / 改造师傅"><button class="btn">查询</button></div>
+        <table><thead><tr><th>工单号</th><th>类型/品牌</th><th>申请人</th><th>改造师傅</th><th>上门日期</th><th>状态</th><th>操作</th></tr></thead><tbody>
+          <tr><td>FS-20261128-0001</td><td>安装 / 品牌A</td><td>zhang.san</td><td>li.si</td><td>2026-12-02</td><td><span class="badge b2">已派工</span></td><td><button class="btn small">改派</button> <button class="btn small">详情</button></td></tr>
+          <tr><td>FS-20261128-0002</td><td>维修 / 品牌B</td><td>wang.wu</td><td>—</td><td>—</td><td><span class="badge b1">待派工</span></td><td><button class="btn small primary">派工</button></td></tr>
+          <tr><td>FS-20261128-0003</td><td>保养 / 品牌A</td><td>zhao.liu</td><td>chen.ba</td><td>2026-11-28</td><td><span class="badge b4">待关单</span></td><td><button class="btn small primary">关单</button> <button class="btn small">退回</button></td></tr>
+        </tbody></table>
+      </div>`
+  },
+  'wo-tasks': {
+    crumb:'现场服务工单 / 我的任务',
+    title:'我的任务', desc:'改造师傅仅看到派给自己的工单',
+    html:`
+      <div class="grid cols3">
+        <div class="stat"><div class="label">待上门</div><div class="value">3</div></div>
+        <div class="stat"><div class="label">服务中</div><div class="value">1</div></div>
+        <div class="stat"><div class="label">待关单</div><div class="value">2</div></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>派给我的工单</h3>
+        <table><thead><tr><th>工单号</th><th>类型/品牌</th><th>地址</th><th>上门日期</th><th>状态</th><th>操作</th></tr></thead><tbody>
+          <tr><td>FS-20261128-0001</td><td>安装 / 品牌A</td><td>杭州市西湖区…</td><td>2026-12-02</td><td><span class="badge b2">已派工</span></td><td><button class="btn small primary">去打卡</button></td></tr>
+          <tr><td>FS-20261128-0005</td><td>维修 / 品牌C</td><td>杭州市滨江区…</td><td>2026-11-28</td><td><span class="badge b3">服务中</span></td><td><button class="btn small primary">拍照提交</button></td></tr>
+          <tr><td>FS-20261127-0009</td><td>保养 / 品牌A</td><td>上海市浦东新区…</td><td>2026-11-27</td><td><span class="badge b4">待关单</span></td><td><button class="btn small">查看</button></td></tr>
+        </tbody></table>
+      </div>`
+  },
+  'wo-detail': {
+    crumb:'现场服务工单 / 工单详情',
+    title:'工单详情 · FS-20261128-0001', desc:'申请信息 + 派工 + GPS 打卡 + 水印照片墙 + 时间线',
+    html:`
+      <div class="grid cols2">
+        <div class="card"><h3>基本信息</h3>
+          <div class="form-grid">
+            <div class="field"><label>服务类型</label><input value="安装" readonly></div>
+            <div class="field"><label>门店品牌</label><input value="品牌A" readonly></div>
+            <div class="field full"><label>标题</label><input value="门店货架安装" readonly></div>
+            <div class="field full"><label>上门地址</label><input value="浙江省杭州市西湖区文三路 100 号" readonly></div>
+            <div class="field"><label>联系人 / 电话</label><input value="王女士 / 138****0000" readonly></div>
+            <div class="field"><label>改造师傅</label><input value="li.si" readonly></div>
+            <div class="field"><label>上门日期</label><input value="2026-12-02" readonly></div>
+            <div class="field"><label>当前状态</label><input value="已派工" readonly></div>
+          </div>
+        </div>
+        <div class="card"><h3>到场打卡 GPS</h3>
+          <div style="height:150px;border-radius:9px;background:linear-gradient(135deg,#e8eefb,#eef0ff);display:flex;align-items:center;justify-content:center;color:#7b8499">地图点位示意<br>120.155074, 30.274085</div>
+          <p class="desc">打卡时间：2026-12-02 09:32 · 精度 8m</p>
+        </div>
+      </div>
+      <div class="card"><h3>成果照片（≥3 张，服务端水印）</h3><div class="photo-wall">
+        <div class="photo">现场照片 1</div><div class="photo">现场照片 2</div><div class="photo">现场照片 3</div>
+      </div></div>
+      <div class="card"><h3>流转时间线</h3><div class="timeline">
+        <div class="tl-item"><div class="tl-time">2026-11-28 10:12</div>申请人提交工单</div>
+        <div class="tl-item"><div class="tl-time">2026-11-28 11:03</div>管理员派工给 li.si，上门日期 2026-12-02</div>
+        <div class="tl-item"><div class="tl-time">2026-12-02 09:32</div>改造师傅到场打卡，GPS 已记录</div>
+      </div></div>`
+  },
+  'tms-vehicle': {
+    crumb:'运输管理 / 车辆资料',
+    title:'车辆资料（查询 / 修改）', desc:'主数据源 iscemdm.bmcar：支持查询与修改，修改直接回写 bmcar（白名单字段），不新增、不删除、不改原表结构',
+    html:`
+      <div class="toolbar"><input placeholder="车牌号 / 车型"><button class="btn">查询</button><span class="badge b2">可修改</span><span class="badge b5">无新增 / 删除</span></div>
+      <div class="card"><h3>车辆资料（来源 iscemdm.bmcar）</h3>
+        <table><thead><tr><th>车牌号</th><th>车型</th><th>载重</th><th>归属</th><th>状态</th><th>可维护字段</th><th>操作</th></tr></thead><tbody>
+          <tr><td>浙A·12345</td><td>厢式货车</td><td>4.5t</td><td>自有</td><td><span class="badge b3">可用</span></td><td>状态 / 里程 / 备注</td><td><button class="btn small">修改</button></td></tr>
+          <tr><td>浙A·67890</td><td>平板车</td><td>8.0t</td><td>外协</td><td><span class="badge b3">可用</span></td><td>状态 / 里程 / 备注</td><td><button class="btn small">修改</button></td></tr>
+          <tr><td>浙B·11111</td><td>厢式货车</td><td>2.0t</td><td>自有</td><td><span class="badge b5">停用</span></td><td>状态 / 里程 / 备注</td><td><button class="btn small">修改</button></td></tr>
+        </tbody></table>
+      </div>
+      <div class="notice">已确认修改直接写回 iscemdm.bmcar；可写字段白名单待项目方提供，白名单之外字段只读不开放编辑。车辆线路单独在「配送线路」只读查看。</div>`
+  },
+  'tms-route': {
+    crumb:'运输管理 / 配送线路',
+    title:'配送线路（只读）', desc:'沿用原方案：iscemdmdb.osline / linecust，只查询不增删改',
+    html:`
+      <div class="toolbar"><input placeholder="线路名称 / 线路编码"><button class="btn">查询</button><span class="badge b3">只读</span></div>
+      <div class="card"><h3>线路列表</h3>
+        <table><thead><tr><th>线路编码</th><th>线路名称</th><th>门店数</th><th>状态</th><th>操作</th></tr></thead><tbody>
+          <tr><td>L-A</td><td>杭州城区线</td><td>12</td><td><span class="badge b3">启用</span></td><td><button class="btn small">查看门店</button></td></tr>
+          <tr><td>L-B</td><td>宁波城区线</td><td>8</td><td><span class="badge b3">启用</span></td><td><button class="btn small">查看门店</button></td></tr>
+        </tbody></table>
+      </div>
+      <div class="notice">配送线路数据只读，不做新增 / 修改 / 删除；车辆调度可引用线路 ID。</div>`
+  },
+  'tms-execution': {
+    crumb:'运输管理 / 车辆执行',
+    title:'车辆执行（网页端监控）', desc:'按调度单监控接单 / 绑定 / 出车 / 逐店送达 / 关单进度',
+    html:`
+      <div class="toolbar"><input placeholder="调度单号 / 车牌 / 司机"><select><option>全部状态</option><option>已接单待绑定</option><option>已绑定待出车</option><option>出车在途</option><option>待关单</option><option>已关单</option></select><button class="btn">查询</button></div>
+      <div class="card"><h3>执行进度 · TC-20261128-0001</h3>
+        <div class="form-grid">
+          <div class="field"><label>状态</label><input value="出车在途" readonly></div>
+          <div class="field"><label>车辆 / 司机</label><input value="浙A·12345 / 孙七" readonly></div>
+          <div class="field"><label>已绑定配送单</label><input value="3 张" readonly></div>
+          <div class="field"><label>已送达</label><input value="1 / 3" readonly></div>
+        </div>
+      </div>
+      <div class="card"><h3>轨迹</h3><div class="timeline">
+        <div class="tl-item"><div class="tl-time">11-29 08:20</div>司机接单</div>
+        <div class="tl-item"><div class="tl-time">11-29 08:26</div>批量绑定 3 张配送单（回写 WhFlag=100）</div>
+        <div class="tl-item"><div class="tl-time">11-29 08:33</div>司机出车打卡，GPS 已记录</div>
+        <div class="tl-item"><div class="tl-time">11-29 10:05</div>杭州西湖店送达完成</div>
+      </div></div>`
+  },
+  'tms-monitor': {
+    crumb:'运输管理 / 调度监控',
+    title:'调度监控（全部车辆状态）', desc:'网页端看所有车的状态、当前司机、绑定配送单与送达进度',
+    html:`
+      <div class="toolbar"><select><option>全部状态</option><option>待接单</option><option>已接单待绑定</option><option>出车在途</option><option>待关单</option><option>异常</option></select><input placeholder="车牌 / 司机"><button class="btn">查询</button></div>
+      <div class="card"><h3>车辆状态总览</h3>
+        <table><thead><tr><th>车牌</th><th>司机</th><th>当前状态</th><th>调度单</th><th>配送单进度</th><th>最近定位</th><th>操作</th></tr></thead><tbody>
+          <tr><td>浙A·12345</td><td>孙七</td><td><span class="badge b2">出车在途</span></td><td>TC-20261128-0001</td><td>1/3</td><td>11-29 11:12</td><td><button class="btn small">车辆执行</button></td></tr>
+          <tr><td>浙A·67890</td><td>周八</td><td><span class="badge b1">已接单待绑定</span></td><td>TC-20261128-0002</td><td>0/0</td><td>—</td><td><button class="btn small">车辆执行</button></td></tr>
+          <tr><td>浙B·11111</td><td>吴九</td><td><span class="badge b5">停用</span></td><td>—</td><td>—</td><td>—</td><td><button class="btn small">查看资料</button></td></tr>
+        </tbody></table>
+      </div>`
+  },
+  'tms-vehicle-insurance': {
+    crumb:'运输管理 / 车辆保险',
+    title:'车辆保险', desc:'保险到期日管理：30 天内到期高亮提醒；保单信息写 bidb 扩展表',
+    html:`
+      <div class="toolbar"><button class="btn primary">+ 新增保险记录</button><input placeholder="车牌号 / 保单号"><button class="btn">查询</button><button class="btn">查看 30 天内到期</button></div>
+      <div class="card"><h3>保险记录</h3>
+        <table><thead><tr><th>车牌号</th><th>保单号</th><th>保险公司</th><th>险种</th><th>投保起始日</th><th>保险到期日</th><th>保费</th><th>保单附件</th><th>操作</th></tr></thead><tbody>
+          <tr><td>浙A·12345</td><td>POL-20251201-001</td><td>某某保险</td><td>商业险</td><td>2025-12-10</td><td style="color:#e05252">2026-12-10</td><td>¥12,800</td><td>已上传</td><td><button class="btn small">编辑</button></td></tr>
+          <tr><td>浙A·67890</td><td>POL-20260120-008</td><td>某某保险</td><td>交强险</td><td>2026-01-22</td><td>2027-01-22</td><td>¥4,200</td><td>已上传</td><td><button class="btn small">编辑</button></td></tr>
+        </tbody></table>
+      </div>`
+  },
+  'tms-vehicle-repair': {
+    crumb:'运输管理 / 车辆维修',
+    title:'车辆维修', desc:'维修日期 / 单位 / 项目 / 里程 / 费用 / 凭证，写 bidb 扩展表',
+    html:`
+      <div class="toolbar"><button class="btn primary">+ 新增维修记录</button><input placeholder="车牌号 / 维修单位"><button class="btn">查询</button></div>
+      <div class="card"><h3>维修记录</h3>
+        <table><thead><tr><th>车牌号</th><th>维修日期</th><th>维修单位</th><th>维修项目</th><th>里程</th><th>费用</th><th>凭证</th><th>操作</th></tr></thead><tbody>
+          <tr><td>浙A·12345</td><td>2026-10-18</td><td>某某汽修</td><td>更换轮胎、常规保养</td><td>86,200 km</td><td>¥3,600</td><td>已上传</td><td><button class="btn small">编辑</button></td></tr>
+          <tr><td>浙A·67890</td><td>2026-09-02</td><td>某某汽修</td><td>刹车片更换</td><td>112,500 km</td><td>¥1,850</td><td>已上传</td><td><button class="btn small">编辑</button></td></tr>
+        </tbody></table>
+      </div>`
+  },
+  'tms-driver': {
+    crumb:'运输管理 / 司机管理',
+    title:'司机管理', desc:'司机必须有内部 ERP 账号',
+    html:`
+      <div class="toolbar"><button class="btn primary">+ 新增司机</button><input placeholder="姓名 / ERP账号"><button class="btn">查询</button></div>
+      <div class="card"><h3>司机档案</h3>
+        <table><thead><tr><th>ERP账号</th><th>姓名</th><th>手机</th><th>驾驶证到期</th><th>归属</th><th>状态</th><th>操作</th></tr></thead><tbody>
+          <tr><td>sun.qi</td><td>孙七</td><td>138****1234</td><td>2028-06-30</td><td>自有</td><td><span class="badge b3">在岗</span></td><td><button class="btn small">编辑</button></td></tr>
+          <tr><td>zhou.ba</td><td>周八</td><td>139****5678</td><td style="color:#e88b2a">2026-12-20</td><td>外协</td><td><span class="badge b3">在岗</span></td><td><button class="btn small">编辑</button></td></tr>
+          <tr><td>wu.jiu</td><td>吴九</td><td>137****9012</td><td>2029-01-01</td><td>自有</td><td><span class="badge b5">停岗</span></td><td><button class="btn small">编辑</button></td></tr>
+        </tbody></table>
+      </div>`
+  },
+  'tms-plan': {
+    crumb:'运输管理 / 配送计划',
+    title:'月度配送计划', desc:'先选择计划月份 YYYY-MM，再导入该月配送计划 Excel',
+    html:`
+      <div class="card"><h3>按月导入</h3>
+        <div class="toolbar">
+          <div class="field"><label>计划月份 *</label><input type="month" value="2026-11"></div>
+          <button class="btn">下载 16 列模板</button>
+          <button class="btn primary">选择 Excel 导入</button>
+          <span class="desc">单文件 ≤10MB / ≤5000 行 / 仅 xlsx</span>
+        </div>
+        <div class="notice">幂等规则：同一月份内 external_no 重复跳过不覆盖；不同月份允许相同 external_no 各自建单。</div>
+      </div>
+      <div class="card"><h3>导入批次</h3>
+        <table><thead><tr><th>批次号</th><th>计划月份</th><th>文件</th><th>总行</th><th>有效</th><th>错误</th><th>导入人</th><th>状态</th><th>操作</th></tr></thead><tbody>
+          <tr><td>B-20261128-001</td><td>2026-11</td><td>11月配送计划.xlsx</td><td>128</td><td>125</td><td>3</td><td>dispatcher</td><td><span class="badge b1">部分成功</span></td><td><button class="btn small">错误清单</button></td></tr>
+          <tr><td>B-20261127-002</td><td>2026-11</td><td>补充计划.xlsx</td><td>22</td><td>22</td><td>0</td><td>dispatcher</td><td><span class="badge b3">成功</span></td><td><button class="btn small">查看</button></td></tr>
+        </tbody></table>
+      </div>
+      <div class="card"><h3>本月计划门店（数据源 iscewmsdb.omdeliver）</h3>
+        <table><thead><tr><th>sheetid 外部单号</th><th>店号 custid</th><th>门店 custname</th><th>配送日期 sheetdate</th><th>箱数</th><th>WhFlag</th><th>状态</th></tr></thead><tbody>
+          <tr><td>PO-1101</td><td>S01023</td><td>杭州西湖店</td><td>2026-11-29</td><td>12</td><td>0</td><td><span class="badge b1">待调度</span></td></tr>
+          <tr><td>PO-1102</td><td>S01187</td><td>杭州滨江店</td><td>2026-11-29</td><td>8</td><td>0</td><td><span class="badge b1">待调度</span></td></tr>
+          <tr><td>PO-1103</td><td>S02311</td><td>宁波海曙店</td><td>2026-11-30</td><td>15</td><td>100</td><td><span class="badge b3">已关联（跳过）</span></td></tr>
+        </tbody></table>
+      </div>
+      <div class="notice">配送单不落本地表：主信息读 <code>iscewmsdb.omdeliver</code>，箱数 / 明细读 <code>iscewmsdb.omdeliveritem</code>（<code>COUNT(DISTINCT lpnname)</code>）。关联成功回写 <code>WhFlag=100</code>，后端后续只处理 <code>WhFlag&lt;&gt;100</code> 的记录。Excel 导入仅作补充 / 校正留痕。</div>`
+  },
+  'tms-dispatch': {
+    crumb:'运输管理 / 车辆调度',
+    title:'车辆调度（网页端）', desc:'新增 / 修改调度单：选车辆 + 司机 + 出车日期 + 线路，按运输计划自动带出门店；修改主要是调整门店清单',
+    html:`
+      <div class="card"><h3>调度单信息</h3>
+        <div class="form-grid">
+          <div class="field"><label>车辆 *</label><select><option>浙A·12345（可用）</option><option>浙A·67890（可用）</option></select></div>
+          <div class="field"><label>司机 *</label><select><option>孙七 · sun.qi</option><option>周八 · zhou.ba</option></select></div>
+          <div class="field"><label>计划出车日期 *</label><input type="date" value="2026-11-29"></div>
+          <div class="field"><label>配送线路 *</label><select><option>L-A 杭州城区线</option><option>L-B 宁波城区线</option></select></div>
+          <div class="field"><label>备注</label><input placeholder="可选"></div>
+        </div>
+        <div class="notice">一辆车可调度多家门店；门店按所选线路 / 日期自动带出（来源 iscewmsdb.omdeliver，仅 WhFlag&lt;&gt;100）。调度时不绑定配送单，司机接单后批量绑定。</div>
+      </div>
+      <div class="card"><h3>本趟门店明细（ops_tms_trip_store，按计划自动带出，可增删 / 调序）</h3>
+        <div class="toolbar"><button class="btn small">+ 追加门店</button><button class="btn small">按线路重新带出</button><span class="desc">共 3 家门店</span></div>
+        <table><thead><tr><th>顺序</th><th>店号</th><th>门店</th><th>计划日期</th><th>来源</th><th>操作</th></tr></thead><tbody>
+          <tr><td>1</td><td>S01023</td><td>杭州西湖店</td><td>2026-11-29</td><td>计划带出</td><td><button class="btn small">上移</button> <button class="btn small">移除</button></td></tr>
+          <tr><td>2</td><td>S01187</td><td>杭州滨江店</td><td>2026-11-29</td><td>计划带出</td><td><button class="btn small">上移</button> <button class="btn small">移除</button></td></tr>
+          <tr><td>3</td><td>S02311</td><td>宁波海曙店</td><td>2026-11-30</td><td>手工追加</td><td><button class="btn small">上移</button> <button class="btn small">移除</button></td></tr>
+        </tbody></table>
+        <div class="notice">调度单状态 10 待接单时可直接修改门店；已接单（20 及以后）需先「撤销接单」再调整，保存时后端二次校验。</div>
+        <div style="margin-top:14px"><button class="btn primary">生成调度单并指派司机</button> <button class="btn">保存修改</button></div>
+      </div>`
+  },
+  'tms-trip': {
+    crumb:'运输管理 / 调度单详情',
+    title:'调度单详情 · TC-20261128-0001', desc:'网页端调度生成并带出门店；司机接单后批量绑定配送单，逐店送达，全完成后关单',
+    html:`
+      <div class="grid cols4">
+        <div class="stat"><div class="label">状态</div><div class="value" style="font-size:18px">40 出车在途</div></div>
+        <div class="stat"><div class="label">车辆 / 司机</div><div class="value" style="font-size:18px">浙A·12345 / 孙七</div></div>
+        <div class="stat"><div class="label">计划出车日期</div><div class="value" style="font-size:18px">2026-11-29</div></div>
+        <div class="stat"><div class="label">门店进度</div><div class="value">1/3</div><div class="progress"><i style="width:33%"></i></div></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>门店明细与配送执行（ops_tms_trip_store 1 : N ops_tms_delivery_exec）</h3>
+        <table><thead><tr><th>顺序</th><th>门店 / 配送单</th><th>店号</th><th>箱数</th><th>状态</th><th>WhFlag</th><th>GPS</th><th>凭证</th></tr></thead><tbody>
+          <tr style="background:#f5f8fc"><td><b>1</b></td><td><b>杭州西湖店</b> <span class="desc">（2 张单）</span></td><td>S01023</td><td>20</td><td><span class="badge b3">门店已完成</span></td><td>—</td><td>已记录</td><td>3 份</td></tr>
+          <tr><td></td><td style="padding-left:26px">└ PO-1101</td><td>S01023</td><td>12</td><td><span class="badge b3">40 已送达</span></td><td>100</td><td>已记录</td><td>2 份</td></tr>
+          <tr><td></td><td style="padding-left:26px">└ PO-1104</td><td>S01023</td><td>8</td><td><span class="badge b3">40 已送达</span></td><td>100</td><td>已记录</td><td>1 份</td></tr>
+          <tr style="background:#f5f8fc"><td><b>2</b></td><td><b>杭州滨江店</b> <span class="desc">（1 张单）</span></td><td>S01187</td><td>8</td><td><span class="badge b2">在途</span></td><td>—</td><td>已记录</td><td>—</td></tr>
+          <tr><td></td><td style="padding-left:26px">└ PO-1102</td><td>S01187</td><td>8</td><td><span class="badge b2">30 在途</span></td><td>100</td><td>已记录</td><td>—</td></tr>
+          <tr style="background:#f5f8fc"><td><b>3</b></td><td><b>宁波海曙店</b> <span class="desc">（1 张单）</span></td><td>S02311</td><td>15</td><td><span class="badge b1">未开始</span></td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><td></td><td style="padding-left:26px">└ PO-1103</td><td>S02311</td><td>15</td><td><span class="badge b1">20 已绑定待出车</span></td><td>100</td><td>—</td><td>—</td></tr>
+        </tbody></table>
+        <div class="notice">门店是送货完成单位：同一门店可挂多张配送单，<b>该门店下全部配送单都达 40/51 才算门店完成</b>；进度 1/3 按门店计，不按配送单计。停靠顺序只取 ops_tms_trip_store.stop_seq。</div>
+      </div>
+      <div class="card"><h3>轨迹</h3><div class="timeline">
+        <div class="tl-item"><div class="tl-time">11-29 08:20</div>司机接单（门店清单已带出 3 家）</div>
+        <div class="tl-item"><div class="tl-time">11-29 08:26</div>批量绑定 3 张配送单，回写 WhFlag=100</div>
+        <div class="tl-item"><div class="tl-time">11-29 08:33</div>司机出车打卡，GPS 已记录</div>
+        <div class="tl-item"><div class="tl-time">11-29 10:05</div>杭州西湖店送达完成，凭证 2 张</div>
+      </div></div>`
+  },
+  'tms-orders': {
+    crumb:'运输管理 / 配送单查询',
+    title:'配送单查询', desc:'实时读取 iscewmsdb.omdeliver，按月份 / 门店 / 状态筛选；箱数与明细来自 omdeliveritem',
+    html:`
+      <div class="toolbar"><div class="field"><label>配送月份</label><input type="month" value="2026-11"></div><select><option>全部状态</option><option>10 待绑定</option><option>20 已绑定待出车</option><option>30 在途</option><option>40 已送达</option><option>50 异常</option><option>51 已完结</option></select><select><option>WhFlag：全部</option><option>0 未关联</option><option>100 已关联</option></select><input placeholder="sheetid / 店号 / 门店"><button class="btn">查询</button></div>
+      <div class="card"><table><thead><tr><th>sheetid</th><th>店号</th><th>门店</th><th>箱数</th><th>货主</th><th>配送日期</th><th>状态</th><th>WhFlag</th><th>操作</th></tr></thead><tbody>
+        <tr><td>PO-1101</td><td>S01023</td><td>杭州西湖店</td><td>12</td><td>西湖集团</td><td>2026-11-29</td><td><span class="badge b3">40 已送达</span></td><td>100</td><td><button class="btn small">详情</button></td></tr>
+        <tr><td>PO-1102</td><td>S01187</td><td>杭州滨江店</td><td>8</td><td>西湖集团</td><td>2026-11-29</td><td><span class="badge b2">30 在途</span></td><td>100</td><td><button class="btn small">详情</button></td></tr>
+        <tr><td>PO-1103</td><td>S02311</td><td>宁波海曙店</td><td>15</td><td>西湖集团</td><td>2026-11-30</td><td><span class="badge b1">20 已绑定待出车</span></td><td>100</td><td><button class="btn small">详情</button></td></tr>
+        <tr><td>PO-1120</td><td>S04018</td><td>绍兴越城店</td><td>6</td><td>西湖集团</td><td>2026-11-30</td><td><span class="badge b6">50 异常拒收</span></td><td>100</td><td><button class="btn small">处理</button></td></tr>
+        <tr><td>PO-1131</td><td>S04019</td><td>绍兴柯桥店</td><td>9</td><td>西湖集团</td><td>2026-12-01</td><td><span class="badge b1">10 待绑定</span></td><td>0</td><td><button class="btn small">详情</button></td></tr>
+      </tbody></table></div>`
+  },
+  'tms-order': {
+    crumb:'运输管理 / 配送单详情',
+    title:'配送单详情 · PO-1101', desc:'主信息来自 omdeliver，箱数 / 明细来自 omdeliveritem；执行状态与留痕来自 ops_tms_delivery_exec',
+    html:`
+      <div class="grid cols2">
+        <div class="card"><h3>基本信息（只读 · omdeliver）</h3><div class="form-grid">
+          <div class="field"><label>sheetid</label><input value="PO-1101" readonly></div>
+          <div class="field"><label>店号 / 门店</label><input value="S01023 / 杭州西湖店" readonly></div>
+          <div class="field"><label>货主</label><input value="西湖集团" readonly></div>
+          <div class="field"><label>配送日期</label><input value="2026-11-29" readonly></div>
+          <div class="field full"><label>送货地址</label><input value="杭州市西湖区文三路 100 号（按店号带出）" readonly></div>
+          <div class="field"><label>联系人 / 电话</label><input value="陈女士 / 138****1111" readonly></div>
+          <div class="field"><label>执行状态</label><input value="40 已送达" readonly></div>
+          <div class="field"><label>WhFlag</label><input value="100 已关联" readonly></div>
+          <div class="field"><label>签收人</label><input value="陈女士" readonly></div>
+          <div class="field"><label>签收时间</label><input value="2026-11-29 10:05" readonly></div>
+        </div></div>
+        <div class="card"><h3>送达 GPS 与凭证</h3>
+          <div style="height:150px;border-radius:9px;background:linear-gradient(135deg,#e8eefb,#eef0ff);display:flex;align-items:center;justify-content:center;color:#7b8499">120.130, 30.260 · 精度 6m</div>
+          <div class="photo-wall" style="grid-template-columns:repeat(2,120px);margin-top:12px"><div class="photo">签收凭证 1</div><div class="photo">签收凭证 2</div></div>
+        </div>
+      </div>
+      <div class="card"><h3>箱数明细（实时读 omdeliveritem · 共 12 箱）</h3>
+        <table><thead><tr><th>箱号 lpnname</th><th>货号 gdid</th><th>品名 gdname</th><th>单位 skuunit</th><th>数量 realqty</th></tr></thead><tbody>
+          <tr><td>LP-0001</td><td>G-10021</td><td>入户门套</td><td>套</td><td>3</td></tr>
+          <tr><td>LP-0002</td><td>G-10033</td><td>踢脚线</td><td>米</td><td>60</td></tr>
+          <tr><td>LP-0003</td><td>G-10045</td><td>门锁五金</td><td>件</td><td>3</td></tr>
+          <tr><td colspan="5" style="color:var(--muted)">…… 其余 9 箱略（分页加载）</td></tr>
+        </tbody></table>
+        <div class="notice">明细不落本地表，随外部数据实时变化；本地只保存送达状态与留痕。</div>
+      </div>`
+  }
+};
+
+function renderPc(id){
+  const p = pcPages[id]; if(!p) return;
+  currentPcId = id;
+  document.getElementById('pcContent').innerHTML =
+    '<div class="breadcrumb">'+p.crumb+'</div>'+
+    '<div class="page-head"><div><h2>'+p.title+'</h2><div class="desc">'+p.desc+'</div></div>'+
+    '<div><button class="btn">导出</button> <button class="btn primary">刷新</button></div></div>'+
+    '<div class="page active">'+p.html+'</div>';
+  document.querySelectorAll('.side-item').forEach(el=>el.classList.toggle('active', el.dataset.pc===id));
+  applyI18n(document.getElementById('pcContent'));
+}
+document.querySelectorAll('.side-item').forEach(el=>el.addEventListener('click',()=>renderPc(el.dataset.pc)));
+renderPc('wo-apply');
+
+/* =========================================================
+   Mobile / FastApp 页面
+   ========================================================= */
+const screenNames = [
+  ['login','登录'],['home','首页'],['workbench','工作台'],['mine','我的'],['messages','消息'],
+  ['wo-apply','发起申请'],['wo-list','我的工单'],['wo-detail','工单详情'],['wo-checkin','到场打卡'],['wo-finish','拍照提交'],['wo-report','工单报表'],
+  ['tms-home','我的调度单'],['tms-trip','调度详情'],['tms-accept','接单'],['tms-bind','绑定配送单'],['tms-depart','出车'],['tms-deliver','逐店送达'],['tms-close','关单'],['tms-report','运输绩效'],['report','报表中心']
+];
+let currentRole = 'tech';
+let currentScreen = 'home';
+const roles = {
+  tech:{name:'改造师傅',dept:'物流-维修',s1:'待上门',s2:'服务中',s3:'待关单'},
+  driver:{name:'司机',dept:'物流-司机',s1:'待接单',s2:'待绑定/在途',s3:'待关单'},
+  admin:{name:'管理员',dept:'物流调度/管理',s1:'待处理工单',s2:'处理中工单',s3:'已完成工单'},
+  pc:{name:'PC人员',dept:'PC运营',s1:'工单报表',s2:'运输报表',s3:'综合趋势'},
+  op:{name:'OP人员',dept:'OP运营',s1:'工单报表',s2:'运输报表',s3:'综合趋势'},
+  store:{name:'门店人员',dept:'门店',s1:'我的申请',s2:'待上门',s3:'已关单'}
+};
+const reportAllRoles = ['admin','pc','op'];
+
+function nav(active){
+  return '<div class="m-nav">'+
+    '<div class="'+(active==='home'?'active':'')+'" onclick="go(\'home\')"><div class="ni">⌂</div>首页</div>'+
+    '<div class="'+(active==='workbench'?'active':'')+'" onclick="go(\'workbench\')"><div class="ni">▦</div>工作台</div>'+
+    '<div class="'+(active==='mine'?'active':'')+'" onclick="go(\'mine\')"><div class="ni">◉</div>我的</div>'+
+  '</div>';
+}
+function mHead(title,sub){
+  return '<div class="m-hero"><h2>'+title+'</h2><p>'+(sub||'')+'</p></div>';
+}
+function mCard(inner){ return '<div class="m-card">'+inner+'</div>'; }
+
+function mobileHtml(id){
+  const r = roles[currentRole];
+  switch(id){
+    case 'login': return `
+      <div class="login-logo">F</div>
+      <div class="login-title">FastapiAdmin</div>
+      <div class="login-sub">一款兼具设计美学与高效开发的后台系统</div>
+      <div class="login-card">
+        <label>账号登录</label>
+        <div class="login-input">◉ <span style="color:#1f2430">admin</span> <span style="margin-left:auto">×</span></div>
+        <div class="login-input">▣ <span>请输入密码</span> <span style="margin-left:auto">◉</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:14px"><span>☑ 记住密码</span><span style="color:var(--primary)">忘记密码?</span></div>
+        <button class="m-btn" onclick="go('home')">登 录</button>
+        <div class="m-tip">原型说明：视觉沿用 FastApp 截图；实际登录走 ERP 账号与 /api/auth/login；滑块验证码不启用，后端不新增 captcha 接口；一期发布 App 包。</div>
+      </div>`;
+    case 'home': return `
+      ${mHead('首页','欢迎回来，'+r.name)}
+      <div class="m-stats"><div class="m-stat"><div class="n" style="color:var(--orange)">3</div><div class="t">${r.s1}</div></div><div class="m-stat"><div class="n" style="color:var(--blue)">1</div><div class="t">${r.s2}</div></div><div class="m-stat"><div class="n" style="color:var(--green)">2</div><div class="t">${r.s3}</div></div></div>
+      ${mCard('<div class="m-grid"><div class="m-entry" onclick="go(\''+(currentRole==='driver'?'tms-home':(reportAllRoles.includes(currentRole)?'report':'wo-list'))+'\')"><div class="m-icon">▤</div>我的'+(currentRole==='driver'?'调度单':'工单')+'</div><div class="m-entry" onclick="go(\''+(currentRole==='driver'?'tms-accept':'wo-checkin')+'\')"><div class="m-icon">◎</div>'+(currentRole==='driver'?'接单':'打卡')+'</div><div class="m-entry" onclick="go(\''+(currentRole==='driver'?'tms-bind':'wo-finish')+'\')"><div class="m-icon">▣</div>'+(currentRole==='driver'?'扫码绑定':'拍照')+'</div><div class="m-entry" onclick="go(\''+(currentRole==='driver'?'tms-report':'wo-report')+'\')"><div class="m-icon">▥</div>报表</div></div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">最近动态</h3><div class="m-row"><span>FS-20261128-0001 已派工</span><span class="m-tag">工单</span></div><div class="m-row"><span>TC-20261128-0001 已出车</span><span class="m-tag">运输</span></div><div class="m-row"><span>11 月配送计划导入完成</span><span class="m-tag">计划</span></div>')}
+      ${nav('home')}`;
+    case 'workbench': return `
+      ${mHead('工作台','按角色展示任务入口')}
+      ${mCard('<div class="m-grid">'+
+        (currentRole==='driver'
+          ? '<div class="m-entry" onclick="go(\'tms-home\')"><div class="m-icon">▤</div>我的调度单</div><div class="m-entry" onclick="go(\'tms-accept\')"><div class="m-icon">✓</div>接单</div><div class="m-entry" onclick="go(\'tms-bind\')"><div class="m-icon">▣</div>扫码绑定</div><div class="m-entry" onclick="go(\'tms-depart\')"><div class="m-icon">▶</div>出车</div><div class="m-entry" onclick="go(\'tms-deliver\')"><div class="m-icon">◎</div>送达</div><div class="m-entry" onclick="go(\'tms-close\')"><div class="m-icon">✓</div>关单</div>'
+          : '<div class="m-entry" onclick="go(\'wo-list\')"><div class="m-icon">▤</div>我的工单</div><div class="m-entry" onclick="go(\'wo-checkin\')"><div class="m-icon">◎</div>到场打卡</div><div class="m-entry" onclick="go(\'wo-finish\')"><div class="m-icon">▣</div>成果拍照</div><div class="m-entry" onclick="go(\'wo-report\')"><div class="m-icon">▥</div>我的报表</div>')+
+        '</div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">通知公告</h3><div class="m-row"><span>12 月上门服务排班已发布</span><span class="arrow">›</span></div><div class="m-row"><span>车辆年检到期提醒</span><span class="arrow">›</span></div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">快捷入口</h3><div class="m-row" onclick="go(\'messages\')"><span>站内消息</span><span class="arrow">›</span></div><div class="m-row" onclick="go(\'report\')"><span>报表中心</span><span class="arrow">›</span></div>')}
+      ${nav('workbench')}`;
+    case 'mine': return `
+      <div class="m-hero"><h2>我的</h2></div>
+      <div class="m-card" style="margin-top:-20px;position:relative;background:linear-gradient(135deg,#5b5bd6,#7b6cf0);color:#fff;display:flex;align-items:center;gap:12px">
+        <div style="width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center">◉</div>
+        <div><div style="font-weight:700;font-size:16px">${r.name}</div><div style="font-size:12px;opacity:.85">超级管理员 · ${r.dept}</div></div>
+        <div style="margin-left:auto">⚙</div>
+      </div>
+      <div class="m-stats"><div class="m-stat"><div class="n" style="color:var(--orange)">0</div><div class="t">${r.s1}</div></div><div class="m-stat"><div class="n" style="color:var(--blue)">0</div><div class="t">${r.s2}</div></div><div class="m-stat"><div class="n" style="color:var(--green)">0</div><div class="t">${r.s3}</div></div></div>
+      ${mCard('<div class="m-grid"><div class="m-entry" onclick="go(\'messages\')"><div class="m-icon">♢</div>通知公告</div><div class="m-entry" onclick="go(\''+(currentRole==='driver'?'tms-home':(reportAllRoles.includes(currentRole)?'report':'wo-list'))+'\')"><div class="m-icon">▤</div>工单管理</div><div class="m-entry"><div class="m-icon">✦</div>AI助手</div><div class="m-entry"><div class="m-icon">◈</div>AI模型</div></div>')}
+      ${mCard('<div class="m-title" style="padding:0 0 8px">设置</div><div class="m-row"><span>个人资料</span><span class="arrow">›</span></div><div class="m-row"><span>修改密码</span><span class="arrow">›</span></div><div class="m-row"><span>关于我们</span><span class="arrow">›</span></div>')}
+      <button class="m-btn ghost" onclick="go('login')">退出登录</button>
+      ${nav('mine')}`;
+    case 'messages': return `
+      ${mHead('消息','站内消息')}
+      ${mCard('<div class="m-row"><span><b>派工通知</b><br><span class="m-sub">FS-20261128-0001 已派给您，上门日期 12-02</span></span><span class="m-tag">未读</span></div><div class="m-row"><span><b>送达提醒</b><br><span class="m-sub">杭州滨江店要求 11-29 11:30 前送达</span></span><span class="m-tag">未读</span></div><div class="m-row"><span><b>工单已关单</b><br><span class="m-sub">FS-20261127-0009 已由管理员关单</span></span></div>')}
+      ${nav('')}`;
+    case 'wo-apply': return `
+      ${mHead('发起申请','门店店号带出信息 / 办公室手工录入')}
+      ${mCard('<div class="m-row"><span>服务类型</span><span>安装 ▾</span></div><div class="m-row"><span>门店品牌</span><span>请选择 ▾</span></div><div class="m-row"><span>服务地点</span><span>门店 ▾</span></div><div class="m-row"><span>门店店号</span><span>输入店号 · 带出</span></div><div class="m-row"><span>门店名称</span><span style="color:var(--muted)">按店号自动带出（只读）</span></div><div class="m-row"><span>地址 / 联系人 / 电话</span><span style="color:var(--muted)">按店号自动带出（只读）</span></div><div class="m-row"><span>办公室</span><span>选办公室时手工录入名称与地址</span></div>')}
+      ${mCard('<div class="m-tip">地址 / 联系人 / 电话三者必填：门店由系统带出，办公室手工录入。</div>')}
+      <div style="padding:0 12px 20px"><button class="m-btn" style="width:100%">提交申请</button></div>
+      ${nav('')}`;
+    case 'wo-list': return `
+      ${mHead('我的工单','改造师傅 · 仅看本人')}
+      <div style="padding:12px 12px 0;display:flex;gap:6px"><span class="m-tag">待上门 3</span><span class="m-tag">服务中 1</span><span class="m-tag">待关单 2</span><span class="m-tag">已关单</span></div>
+      ${mCard('<div class="m-row" onclick="go(\'wo-detail\')"><span><b>FS-20261128-0001</b><br><span class="m-sub">安装 · 品牌A · 12-02 上门</span></span><span class="badge b2">已派工</span></div><div class="m-row" onclick="go(\'wo-detail\')"><span><b>FS-20261128-0005</b><br><span class="m-sub">维修 · 品牌C · 今日上门</span></span><span class="badge b3">服务中</span></div><div class="m-row" onclick="go(\'wo-detail\')"><span><b>FS-20261127-0009</b><br><span class="m-sub">保养 · 品牌A · 已提交照片</span></span><span class="badge b4">待关单</span></div>')}
+      ${nav('')}`;
+    case 'wo-detail': return `
+      ${mHead('工单详情','FS-20261128-0001')}
+      ${mCard('<div class="m-title" style="padding:0 0 8px">安装 · 品牌A <span class="badge b2">已派工</span></div><div class="m-sub" style="padding:0">浙江省杭州市西湖区文三路 100 号<br>联系人：王女士 138****0000<br>上门日期：2026-12-02</div>')}
+      <div class="m-actions"><button class="btn" onclick="go('wo-checkin')">到场打卡</button><button class="btn primary" onclick="go('wo-finish')">拍照提交</button></div>
+      ${mCard('<h3 style="margin:0 0 8px;font-size:14px">打卡 GPS</h3><div class="m-sub" style="padding:0">120.155074, 30.274085 · 精度 8m<br>打卡时间：2026-12-02 09:32</div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">成果照片（3/9）</h3><div class="m-photo-grid"><div class="m-photo">照片1<br>已水印</div><div class="m-photo">照片2<br>已水印</div><div class="m-photo">照片3<br>已水印</div></div>')}
+      ${nav('')}`;
+    case 'wo-checkin': return `
+      ${mHead('到场打卡','服务端时间 + GPS')}
+      ${mCard('<div style="height:160px;border-radius:10px;background:linear-gradient(135deg,#dde8ff,#ece7ff);display:flex;align-items:center;justify-content:center;color:#7783a8">地图点位示意<br>120.155074, 30.274085</div>')}
+      ${mCard('<div class="m-row"><span>工单号</span><span>FS-20261128-0001</span></div><div class="m-row"><span>定位状态</span><span style="color:var(--green)">已获取</span></div><div class="m-row"><span>精度</span><span>8 米</span></div><div class="m-row"><span>备注</span><span>可选</span></div>')}
+      <button class="m-btn" onclick="go('wo-detail')">提交打卡</button>
+      <div class="m-tip">定位失败时不允许打卡；App 真机需声明定位权限；域名证书后续购买，正式版切 HTTPS。</div>
+      ${nav('')}`;
+    case 'wo-finish': return `
+      ${mHead('拍照提交','成果照片 ≥3 张，服务端水印')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">现场照片（3/9）</h3><div class="m-photo-grid"><div class="m-photo">照片 1</div><div class="m-photo">照片 2</div><div class="m-photo">照片 3</div><div class="m-photo">＋</div></div>')}
+      ${mCard('<div class="field"><label>完成说明</label><textarea style="width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;padding:10px">货架已安装完成，现场已清理。</textarea></div>')}
+      <button class="m-btn" onclick="go('wo-detail')">标记完成</button>
+      <div class="m-tip">水印内容：工单号 + 服务端时间 + 改造师傅 + 经纬度 + 现场拍摄标识。</div>
+      ${nav('')}`;
+    case 'wo-report': return `
+      ${mHead('我的工单报表','当前月 · 仅本人')}
+      ${mCard('<div class="m-stats" style="margin-top:0"><div class="m-stat"><div class="n">18</div><div class="t">工单数</div></div><div class="m-stat"><div class="n">92%</div><div class="t">按时完成率</div></div><div class="m-stat"><div class="n">4.2h</div><div class="t">平均时长</div></div></div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">月度趋势</h3><div class="m-chart"><i></i><i></i><i></i><i></i><i></i><i></i></div>')}
+      ${mCard('<div class="m-row"><span>本月完成</span><span>16</span></div><div class="m-row"><span>退回次数</span><span>2</span></div><div class="m-row"><span>待关单</span><span>2</span></div>')}
+      ${nav('')}`;
+    case 'tms-home': return `
+      ${mHead('我的调度单','司机 · 仅看本人 · App 无派车入口')}
+      <div class="m-stats"><div class="m-stat"><div class="n" style="color:var(--orange)">1</div><div class="t">待接单</div></div><div class="m-stat"><div class="n" style="color:var(--blue)">1</div><div class="t">待绑定/在途</div></div><div class="m-stat"><div class="n" style="color:var(--green)">2</div><div class="t">待关单</div></div></div>
+      ${mCard('<div class="m-row" onclick="go(\'tms-accept\')"><span><b>TC-20261128-0003</b><br><span class="m-sub">浙A·67890 · 待接单 · 网页端已指派</span></span><span class="badge b1">10 待接单</span></div><div class="m-row" onclick="go(\'tms-trip\')"><span><b>TC-20261128-0001</b><br><span class="m-sub">浙A·12345 · 3 家门店 · 1/3 已送达</span></span><span class="badge b2">40 出车在途</span></div><div class="m-row" onclick="go(\'tms-trip\')"><span><b>TC-20261128-0002</b><br><span class="m-sub">浙A·67890 · 2 家门店 · 2/2 已送达</span></span><span class="badge b4">50 待关单</span></div>')}
+      ${nav('')}`;
+    case 'tms-trip': return `
+      ${mHead('调度单详情','TC-20261128-0001 · 40 出车在途')}
+      ${mCard('<div class="m-row"><span>车辆 / 司机</span><span>浙A·12345 / 孙七</span></div><div class="m-row"><span>计划出车日期</span><span>2026-11-29</span></div><div class="m-row"><span>已绑定配送单</span><span><b>3 张</b></span></div><div class="m-row"><span>送达进度</span><span><b>1/3</b></span></div><div class="progress" style="margin-top:8px"><i style="width:33%"></i></div>')}
+      <div class="m-actions"><button class="btn" onclick="go('tms-depart')">出车</button><button class="btn primary" onclick="go('tms-deliver')">逐店送达</button><button class="btn" onclick="go('tms-close')">关单</button></div>
+      ${mCard('<h3 style="margin:0 0 8px;font-size:14px">门店清单（调度带出）</h3><div class="m-row"><span>1 杭州西湖店</span><span class="badge b3">40 已送达</span></div><div class="m-row" onclick="go(\'tms-deliver\')"><span>2 杭州滨江店</span><span class="badge b2">30 在途</span></div><div class="m-row"><span>3 宁波海曙店</span><span class="badge b1">20 已绑定待出车</span></div>')}
+      ${nav('')}`;
+    case 'tms-accept': return `
+      ${mHead('接单','TC-20261128-0003 · 10 待接单')}
+      ${mCard('<div class="m-row"><span>车辆</span><span>浙A·67890</span></div><div class="m-row"><span>司机</span><span>孙七</span></div><div class="m-row"><span>计划出车日期</span><span>2026-11-29</span></div><div class="m-row"><span>配送线路</span><span>L-A 杭州城区线</span></div><div class="m-row"><span>已绑定配送单</span><span>0 张（接单后批量绑定）</span></div>')}
+      ${mCard('<div class="m-tip">App 无派车功能；调度单由网页端创建并指派。接单后进入「绑定配送单」，调度已带出门店清单。</div>')}
+      <button class="m-btn" onclick="go('tms-bind')">确认接单</button>
+      ${nav('')}`;
+    case 'tms-bind': return `
+      ${mHead('绑定配送单','TC-20261128-0003 · 允许多张')}
+      ${mCard('<div style="height:150px;border-radius:10px;background:linear-gradient(135deg,#dde8ff,#ece7ff);display:flex;align-items:center;justify-content:center;color:#7783a8">扫码框示意 · 扫描外部配送单条码，解析结果 = omdeliver.sheetid</div>')}
+      ${mCard('<h3 style="margin:0 0 8px;font-size:14px">本趟门店清单（调度带出）</h3><div class="m-row"><span>S01023 杭州西湖店</span><span class="badge b3">已绑定</span></div><div class="m-row"><span>S01187 杭州滨江店</span><span class="badge b3">已绑定</span></div><div class="m-row"><span>S02311 宁波海曙店</span><span class="badge b1">待绑定</span></div>')}
+      <button class="m-btn" onclick="go('tms-trip')">完成绑定，待出车</button>
+      ${mCard('<div class="m-tip">扫码结果即 omdeliver.sheetid，绑定成功回写 WhFlag=100；已 WhFlag=100、重复扫描、绑定他人调度单均拒绝。无条码时可在上方门店清单直接勾选提交。</div>')}
+      ${nav('')}`;
+    case 'tms-depart': return `
+      ${mHead('出车打卡','整趟 GPS · 调度单 30→40')}
+      ${mCard('<div style="height:150px;border-radius:10px;background:linear-gradient(135deg,#dde8ff,#ece7ff);display:flex;align-items:center;justify-content:center;color:#7783a8">出车点地图示意</div>')}
+      ${mCard('<div class="m-row"><span>调度单</span><span>TC-20261128-0001</span></div><div class="m-row"><span>已绑定配送单</span><span>3 张</span></div><div class="m-row"><span>定位</span><span style="color:var(--green)">已获取</span></div><div class="m-row"><span>时间</span><span>服务端时间</span></div>')}
+      <button class="m-btn" onclick="go('tms-trip')">确认出车</button>
+      ${nav('')}`;
+    case 'tms-deliver': return `
+      ${mHead('逐店送达','杭州滨江店 · 配送单 30→40')}
+      ${mCard('<div style="height:150px;border-radius:10px;background:linear-gradient(135deg,#dde8ff,#ece7ff);display:flex;align-items:center;justify-content:center;color:#7783a8">门店点位地图示意</div>')}
+      ${mCard('<div class="m-row"><span>要求到货</span><span>11-29 11:30</span></div><div class="m-row"><span>GPS</span><span>已获取 · 精度 6m</span></div><div class="m-row"><span>顺序</span><span>第 2 家</span></div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">送达凭证（≥1 张）</h3><div class="m-photo-grid"><div class="m-photo">凭证 1</div><div class="m-photo">＋</div></div><div class="field" style="margin-top:10px"><label>签收人</label><input style="width:100%;border:1px solid var(--line);border-radius:8px;padding:10px" value="陈女士"></div>')}
+      <button class="m-btn" onclick="go('tms-trip')">确认送达</button>
+      ${nav('')}`;
+    case 'tms-close': return `
+      ${mHead('整趟关单','TC-20261128-0001')}
+      ${mCard('<div class="m-row"><span>本趟门店</span><span>3 家</span></div><div class="m-row"><span>已完成门店</span><span style="color:var(--green);font-weight:700">1</span></div><div class="m-row"><span>未完成门店</span><span style="color:var(--red);font-weight:700">2</span></div><div class="m-row"><span>本趟配送单</span><span>4 张</span></div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">未完成门店（按门店聚合）</h3><div class="m-row"><span>杭州滨江店 · 1 张单未完成</span><span class="badge b2">在途</span></div><div class="m-row"><span>宁波海曙店 · 1 张单未完成</span><span class="badge b1">未开始</span></div>')}
+      <div class="m-card" style="border-color:#f2c4c4;color:var(--red)">还有 2 家门店未送达完成，暂不能关单。<br><span class="m-sub">按门店判定：门店下全部配送单达 40/51 才算该店完成</span></div>
+      <button class="m-btn" style="background:#c9cdd6">关单（置灰）</button>
+      <div class="m-tip">关单校验在服务端执行（从 ops_tms_trip_store 逐店检查，不按配送单数）；按钮置灰只做展示。</div>
+      ${nav('')}`;
+    case 'tms-report': return `
+      ${mHead('我的运输绩效','当前月 · 仅本人')}
+      ${mCard('<div class="m-stats" style="margin-top:0"><div class="m-stat"><div class="n">23</div><div class="t">调度单</div></div><div class="m-stat"><div class="n">68</div><div class="t">送达门店</div></div><div class="m-stat"><div class="n">95%</div><div class="t">准点率</div></div></div>')}
+      ${mCard('<h3 style="margin:0 0 10px;font-size:14px">月度趋势</h3><div class="m-chart"><i></i><i></i><i></i><i></i><i></i><i></i></div>')}
+      ${mCard('<div class="m-row"><span>异常数</span><span>2</span></div><div class="m-row"><span>已关单趟次</span><span>21</span></div>')}
+      ${nav('')}`;
+    case 'report': return `
+      ${mHead('报表中心','按员工类型显示数据范围；PC / OP 人员的默认首页')}
+      ${mCard('<div class="m-grid"><div class="m-entry" onclick="go(\'wo-report\')"><div class="m-icon">▤</div>工单报表</div><div class="m-entry" onclick="go(\'tms-report\')"><div class="m-icon">▥</div>运输报表</div><div class="m-entry" onclick="go(\'wo-report\')"><div class="m-icon">◉</div>我的绩效</div><div class="m-entry"><div class="m-icon">▦</div>导出</div></div>')}
+      ${mCard('<div class="m-row"><span>报表范围</span><span>'+(currentRole==='admin'?'全部数据（汇总）':(currentRole==='pc'||currentRole==='op')?'按岗位业务范围（品牌 / 门店 / 线路）':'仅本人 / 本店')+'</span></div><div class="m-row"><span>默认月份</span><span>2026-11</span></div><div class="m-row"><span>导出 / 打印</span><span style="color:var(--muted)">一期不开放</span></div>')}
+      ${nav('')}`;
+  }
+  return mHead('页面');
+}
+
+function go(id){
+  currentScreen = id;
+  const scr = document.getElementById('mScreen');
+  scr.innerHTML = mobileHtml(id);
+  document.querySelectorAll('#mChips .chip').forEach(el=>el.classList.toggle('active', el.dataset.screen===id));
+  scr.scrollTop = 0;
+  applyI18n(scr);
+}
+function setRole(role){
+  currentRole = role;
+  go(currentScreen);
+}
+function setMode(mode){
+  const pc = mode==='pc';
+  document.getElementById('pcMode').style.display = pc?'block':'none';
+  document.getElementById('mobileMode').style.display = pc?'none':'block';
+  document.getElementById('tabPc').classList.toggle('active',pc);
+  document.getElementById('tabMobile').classList.toggle('active',!pc);
+}
+const chips = document.getElementById('mChips');
+screenNames.forEach(([id,name])=>{
+  const d = document.createElement('div');
+  d.className='chip'; d.dataset.screen=id; d.textContent=name; d.onclick=()=>go(id);
+  chips.appendChild(d);
+});
+go('home');
+
+/* 语言初始化（读取上次选择，默认中文） */
+document.documentElement.lang = (LANG === 'en') ? 'en' : 'zh-CN';
+document.getElementById('langZh').classList.toggle('active', LANG === 'zh');
+document.getElementById('langEn').classList.toggle('active', LANG === 'en');
+applyI18n(document.body);
+</script>
+</body>
+</html>

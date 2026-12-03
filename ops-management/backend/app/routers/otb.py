@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.core.auth import get_current_user
 from app.core.config import settings
-from app.services import otb_service as svc
+from app.services.otb import otb_service as svc
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/otb", tags=["OTB与商品补货"])
 

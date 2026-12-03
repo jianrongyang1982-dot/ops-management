@@ -1,0 +1,220 @@
+<template>
+  <div class="master-split">
+    <!-- 左：类别树 -->
+    <div class="master-tree-pane">
+      <div class="master-pane-head">
+        <span>{{ t('master.categoryTree') }}</span>
+        <el-tooltip :content="t('common.refresh')" placement="top">
+          <span class="table-toolbar-icon" @click="loadTree"><el-icon><Refresh /></el-icon></span>
+        </el-tooltip>
+      </div>
+      <div class="master-tree-search">
+        <el-input v-model="treeFilter" :placeholder="t('master.filterCategories')" clearable size="small">
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+      </div>
+      <div class="master-tree-body" v-loading="treeLoading">
+        <el-tree
+          :data="treeData" :props="treeProps" node-key="id"
+          :filter-node-method="filterNode" ref="treeRef"
+          highlight-current @node-click="onNodeClick"
+        >
+          <template #default="{ data }">
+            <span class="master-tree-node">
+              <el-icon><Folder /></el-icon>
+              <span>{{ data.name }}</span>
+              <span class="master-tree-id">{{ data.id }}</span>
+            </span>
+          </template>
+        </el-tree>
+        <div v-if="!treeData.length && !treeLoading" class="master-tree-empty">{{ t('master.noData') }}</div>
+      </div>
+    </div>
+
+    <!-- 右：类别表格 -->
+    <div class="master-detail-pane">
+      <div class="search-card">
+        <el-form :inline="true" @submit.prevent>
+          <el-form-item :label="t('master.keyword')">
+            <el-input v-model="keyword" :placeholder="t('master.categoryHint')" clearable @keyup.enter="loadData" />
+          </el-form-item>
+        </el-form>
+        <div class="search-card-actions">
+          <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('master.reset') }}</el-button>
+          <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('master.search') }}</el-button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-toolbar">
+          <div class="table-toolbar-left">
+            <span class="master-readonly-tip"><el-icon><Lock /></el-icon> {{ t('master.readOnly') }}</span>
+            <span v-if="selectedNode" class="master-group-tag">{{ selectedNode.name }}</span>
+          </div>
+          <div class="table-toolbar-right">
+            <el-tooltip :content="t('common.refresh')" placement="top">
+              <span class="table-toolbar-icon" @click="loadData"><el-icon><Refresh /></el-icon></span>
+            </el-tooltip>
+          </div>
+        </div>
+        <div class="table-flex">
+          <el-table :data="rows" v-loading="loading" border stripe size="small" height="100%">
+            <el-table-column type="index" :label="t('master.index')" width="55" align="center" />
+            <el-table-column
+              v-for="c in columns" :key="c.field" :prop="c.field" :label="colLabel(c)"
+              :min-width="120" show-overflow-tooltip sortable
+            />
+          </el-table>
+        </div>
+        <div class="pager">
+          <el-pagination
+            v-model:current-page="page" v-model:page-size="pageSize"
+            :total="total" :page-sizes="[20, 50, 100, 200]"
+            layout="total, sizes, prev, pager, next, jumper"
+            @size-change="loadData" @current-change="loadData"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, watch, nextTick, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Search, Refresh, RefreshRight, Folder, Lock } from '@element-plus/icons-vue'
+import api from '../../api'
+
+const { t, te } = useI18n()
+
+/** 列名国际化：后端字段名 -> master.fields 词条，缺失时回退后端 label */
+function colLabel(c: Column): string {
+  const key = 'master.fields.' + String(c.field || '').toLowerCase()
+  return te(key) ? t(key) : (c.label || c.field)
+}
+
+interface Column { field: string; label: string; type: string; key: string }
+interface TreeNode { id: string; name: string; parent_id: string; children?: TreeNode[] }
+
+const columns = ref<Column[]>([])
+const rows = ref<any[]>([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(50)
+const keyword = ref('')
+const loading = ref(false)
+
+const tree = ref<TreeNode[]>([])
+const treeFilter = ref('')
+const treeLoading = ref(false)
+const selectedNode = ref<TreeNode | null>(null)
+const treeRef = ref<any>(null)
+const treeProps = { children: 'children', label: 'name' }
+
+const treeData = computed(() => buildTree(tree.value))
+watch(treeFilter, (v) => treeRef.value?.filter(v))
+
+function buildTree(list: TreeNode[]): TreeNode[] {
+  const map = new Map<string, TreeNode>()
+  list.forEach((n) => map.set(n.id, { ...n, children: [] }))
+  const roots: TreeNode[] = []
+  list.forEach((n) => {
+    const node = map.get(n.id)!
+    if (n.parent_id && map.has(n.parent_id)) map.get(n.parent_id)!.children!.push(node)
+    else roots.push(node)
+  })
+  const clean = (nodes: TreeNode[]): TreeNode[] =>
+    nodes.map((n) => {
+      if (n.children && !n.children.length) delete n.children
+      else if (n.children) clean(n.children)
+      return n
+    })
+  return clean(roots)
+}
+
+function filterNode(value: string, data: TreeNode) {
+  if (!value) return true
+  return data.name.toLowerCase().includes(value.toLowerCase()) || data.id.includes(value)
+}
+
+function onNodeClick(data: TreeNode, node: any) {
+  selectedNode.value = data
+  // 选中节点后自动展开其下一级（二级→三级、三级→四级）
+  if (node && node.childNodes && node.childNodes.length) {
+    node.expanded = true
+  }
+  page.value = 1
+  loadData()
+}
+
+async function loadColumns() {
+  try {
+    const res: any = await api.get('/master-data/category/columns')
+    columns.value = res.columns || []
+  } catch { columns.value = [] }
+}
+
+async function loadTree() {
+  treeLoading.value = true
+  try {
+    const res: any = await api.get('/master-data/category/tree')
+    tree.value = res.items || []
+    await nextTick()
+    // 默认只展开第一级：可见第一级与第二级，第三级需人工点击第二级才展开
+    treeData.value.forEach((n) => {
+      const node = treeRef.value?.getNode(n.id)
+      if (node) node.expanded = true
+    })
+  } catch { tree.value = [] }
+  finally { treeLoading.value = false }
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const params: any = { page: page.value, page_size: pageSize.value }
+    if (keyword.value.trim()) params.keyword = keyword.value.trim()
+    // 点击树节点时显示该节点及其所有子孙类别
+    if (selectedNode.value) params.cat_node = selectedNode.value.id
+    const res: any = await api.get('/master-data/category/query', { params })
+    rows.value = res.items || []
+    total.value = res.total || 0
+    if (!columns.value.length && res.columns) columns.value = res.columns
+  } catch { rows.value = []; total.value = 0 }
+  finally { loading.value = false }
+}
+
+function reset() {
+  keyword.value = ''
+  selectedNode.value = null
+  page.value = 1
+  loadData()
+}
+
+onMounted(() => {
+  loadColumns()
+  loadTree()
+  loadData()
+})
+</script>
+
+<style scoped>
+.master-split { display: flex; gap: 12px; height: 100%; min-height: 0; }
+.master-tree-pane {
+  width: 280px; flex-shrink: 0; display: flex; flex-direction: column;
+  background: var(--fa-surface, #fff); border-radius: var(--fa-radius-xs, 6px);
+  border: 1px solid var(--fa-border, #e6e8ec); overflow: hidden;
+}
+.master-pane-head {
+  height: 40px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--fa-border, #e6e8ec);
+}
+.master-tree-search { padding: 8px; }
+.master-tree-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.master-tree-node { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.master-tree-id { margin-left: 6px; font-size: 11px; color: var(--fa-text-3, #6b7280); font-family: var(--font-mono); }
+.master-tree-empty { text-align: center; color: var(--fa-text-3, #6b7280); font-size: 12px; padding: 20px 0; }
+.master-detail-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.master-readonly-tip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fa-text-3, #6b7280); }
+.master-group-tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #ecf5ff; color: var(--el-color-primary); }
+</style>

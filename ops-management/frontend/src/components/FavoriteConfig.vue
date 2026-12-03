@@ -35,7 +35,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -60,7 +60,7 @@ const currentMenus = computed(() => {
 async function load() {
   loading.value = true
   try {
-    const [menuRes, favRes] = await Promise.all([
+    const [menuRes, favRes]: any[] = await Promise.all([
       api.get('/menu/my-menus'),
       api.get('/menu/my-favorites'),
     ])

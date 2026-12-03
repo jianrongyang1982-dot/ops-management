@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.auth import get_current_user, stage1_hash
 from app.core.config import settings
 from app.schemas import MessageOut
-from app.services import system_service as svc
+from app.services.system import system_service as svc
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/system", tags=["系统管理"])

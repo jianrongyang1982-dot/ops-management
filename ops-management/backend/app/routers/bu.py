@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.core.auth import get_current_user
 from app.core.config import settings
-from app.services import bu_service as svc
+from app.services.performance import bu_service as svc
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/bu", tags=["BU业务单元"])
 

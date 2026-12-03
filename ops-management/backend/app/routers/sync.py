@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.auth import get_current_user
 from app.core.config import settings
 from app.schemas import SyncResult
-from app.services import freightower_service as ft
-from app.services import logistics_service as logi
+from app.services.logistics import freightower_service as ft
+from app.services.logistics import logistics_service as logi
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/sync", tags=["飞驼同步"])
 

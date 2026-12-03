@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from app.core.auth import get_current_user
 from app.core.config import settings
 from app.schemas import ContainerIn, ContainerOut, ContainerUpdate, PageResult, ImportResult
-from app.services import container_service, import_service
+from app.services.inventory import container_service, import_service
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/containers", tags=["集装箱"])
 

@@ -35,8 +35,10 @@ class MySQLPool:
             autocommit=False,
             cursorclass=pymysql.cursors.DictCursor,
             connect_timeout=15,
-            read_timeout=30,
-            write_timeout=30,
+            # 订货单等大范围聚合查询可能跑几十秒，读超时放宽到 5 分钟，
+            # 避免 pymysql 主动断开连接（错误 2013 Lost connection ... timed out）
+            read_timeout=300,
+            write_timeout=300,
         )
         self._created += 1
         return conn

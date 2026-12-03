@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header
 from app.core.auth import get_current_user
 from app.core.config import settings
 from app.schemas import DictItem
-from app.services import dict_service
+from app.services.system import dict_service
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/dict", tags=["字典"])
 

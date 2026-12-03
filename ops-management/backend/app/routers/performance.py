@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.core.auth import get_current_user
 from app.core.config import settings
-from app.services import performance_service, employee_performance_service
+from app.services.performance import performance_service, employee_performance_service
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/performance", tags=["绩效管理"])
 
