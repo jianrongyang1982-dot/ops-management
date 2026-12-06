@@ -17,8 +17,8 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from app.core.config import settings
 from app.routers import (
     auth, dict, containers, sync, dashboard, performance, otb, bu, system, issue,
-    menu, operation_log, request_log, announcement, api_manage, notice, report,
-    master_data, order,
+    menu, operation_log, request_log,     announcement, api_manage, notice, report,
+    master_data, order, app_version,
 )
 from app.services.logistics import freightower_service, logistics_service
 from app.services.system import operation_log_service, request_log_service
@@ -314,6 +314,7 @@ app.include_router(notice.router)
 app.include_router(report.router)
 app.include_router(master_data.router)
 app.include_router(order.router)
+app.include_router(app_version.router)
 
 
 @app.get("/health")
@@ -339,6 +340,11 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
 ASSETS_DIR = os.path.join(STATIC_DIR, "assets")
 if os.path.isdir(ASSETS_DIR):
     app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
+
+# App 版本包：必须挂在 SPA 兜底路由之前，否则 /app-releases/* 会被 index.html 吞掉
+RELEASES_DIR = os.path.join(STATIC_DIR, "app", "releases")
+if os.path.isdir(RELEASES_DIR):
+    app.mount("/app-releases", StaticFiles(directory=RELEASES_DIR), name="app-releases")
 
 if os.path.isfile(os.path.join(STATIC_DIR, "index.html")):
     @app.get("/{full_path:path}", include_in_schema=False)

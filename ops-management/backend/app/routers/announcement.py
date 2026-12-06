@@ -55,7 +55,7 @@ def api_detail(ann_id: int, current_user: dict = Depends(get_current_user)):
 @router.post("/create")
 def api_create(payload: AnnouncementPayload, current_user: dict = Depends(get_current_user)):
     try:
-        return svc.create(payload.dict(), current_user.get("sub", ""), current_user.get("accountname", ""))
+        return svc.create(payload.dict(), current_user.get("usercode", ""), current_user.get("accountname", ""))
     except Exception as exc:
         _guard(exc)
 

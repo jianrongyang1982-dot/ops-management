@@ -64,7 +64,7 @@ def api_users(keyword: str = "", limit: int = 200, current_user: dict = Depends(
 def api_create(payload: NoticePayload, current_user: dict = Depends(get_current_user)):
     try:
         return svc.create_notice(
-            payload.dict(), current_user.get("sub", ""), current_user.get("accountname", "")
+            payload.dict(), current_user.get("usercode", ""), current_user.get("accountname", "")
         )
     except Exception as exc:
         _guard(exc)
@@ -129,20 +129,20 @@ def api_my_list(
 ):
     _publish_due()
     try:
-        return svc.user_notice_list(current_user.get("sub", ""), title, is_read, page, page_size)
+        return svc.user_notice_list(current_user.get("usercode", ""), title, is_read, page, page_size)
     except Exception as exc:
         _guard(exc)
 
 
 @router.get("/my/unread-count")
 def api_unread_count(current_user: dict = Depends(get_current_user)):
-    return {"count": svc.unread_count(current_user.get("sub", ""))}
+    return {"count": svc.unread_count(current_user.get("usercode", ""))}
 
 
 @router.get("/my/{notice_id}")
 def api_my_detail(notice_id: int, current_user: dict = Depends(get_current_user)):
     try:
-        row = svc.user_notice_detail(current_user.get("sub", ""), notice_id)
+        row = svc.user_notice_detail(current_user.get("usercode", ""), notice_id)
     except Exception as exc:
         _guard(exc)
     if not row:
@@ -153,7 +153,7 @@ def api_my_detail(notice_id: int, current_user: dict = Depends(get_current_user)
 @router.post("/my/{notice_id}/read")
 def api_mark_read(notice_id: int, current_user: dict = Depends(get_current_user)):
     try:
-        return {"success": svc.mark_read(current_user.get("sub", ""), notice_id)}
+        return {"success": svc.mark_read(current_user.get("usercode", ""), notice_id)}
     except Exception as exc:
         _guard(exc)
 
@@ -161,6 +161,6 @@ def api_mark_read(notice_id: int, current_user: dict = Depends(get_current_user)
 @router.post("/my/read-all")
 def api_mark_all_read(current_user: dict = Depends(get_current_user)):
     try:
-        return {"success": True, "count": svc.mark_all_read(current_user.get("sub", ""))}
+        return {"success": True, "count": svc.mark_all_read(current_user.get("usercode", ""))}
     except Exception as exc:
         _guard(exc)

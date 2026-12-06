@@ -13,14 +13,18 @@ sys.path.insert(0, BASE_DIR)
 import uvicorn
 
 if __name__ == "__main__":
+    # 默认监听所有网卡，方便手机模拟器/真机通过局域网 IP 访问。
+    # 生产环境请由 Nginx 反向代理，不要让 8001 直接暴露到公网。
+    host = os.getenv("OPS_HOST", "0.0.0.0")
+    port = int(os.getenv("OPS_PORT", "8001"))
     print("=" * 50)
     print("运营管理系统启动中...")
-    print("访问地址: http://127.0.0.1:8001/")
-    print("登录账号: yjr / 123")
+    print(f"本机访问: http://127.0.0.1:{port}/")
+    print(f"局域网访问: http://<本机IP>:{port}/")
     print("=" * 50)
     uvicorn.run(
         "app.main:app",
-        host="127.0.0.1",
-        port=8001,
+        host=host,
+        port=port,
         reload=True,  # 代码修改后自动重启，开发友好
     )
