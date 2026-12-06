@@ -1,0 +1,23 @@
+# Git 与 IDE 元数据
+.git
+.gitignore
+.idea
+.vscode
+
+# 前端依赖与构建产物必须排除：
+# Windows 下生成的 node_modules/.bin/vite 是带 MINGW 分支的 shim 脚本，
+# 一旦被 COPY 进 Linux 镜像会覆盖容器内 npm install 生成的原生版本，
+# 导致 "sh: vite: Permission denied"（exit 126）。
+frontend/node_modules
+frontend/dist
+
+# Python 本地虚拟环境与缓存
+backend/.venv
+backend/__pycache__
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+
+# 本地运行日志与临时产物（容器日志由 volume 挂载管理）
+logs
+output

@@ -1,0 +1,20 @@
+{
+  "android": {
+    "latest": "1.0.0",
+    "versionCode": 100,
+    "type": "wgt",
+    "url": "/app-releases/1.0.0/ops-1.0.0.wgt",
+    "sha256": "",
+    "force": false,
+    "note": "初始版本，无需更新"
+  },
+  "ios": {
+    "latest": "1.0.0",
+    "versionCode": 100,
+    "type": "store",
+    "url": "",
+    "sha256": "",
+    "force": false,
+    "note": "请前往 App Store 更新"
+  }
+}
