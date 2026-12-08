@@ -1,0 +1,21 @@
+version: "3.8"
+
+services:
+  sc-control-tower:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sc-control-tower
+    ports:
+      - "8001:8001"
+    environment:
+      - TZ=Asia/Shanghai
+      # 敏感配置通过环境变量注入（或在 backend/.env 中配置后打进镜像，生产建议用 secrets）
+      - APP_ENV=prod
+    env_file:
+      - ./backend/.env
+    restart: unless-stopped
+    volumes:
+      - ./logs:/app/backend/logs
+      # App 更新包单独挂载：以后换 APK / versions.json 只需替换宿主机文件并 restart，无需重建镜像
+      - ./backend/static/app/releases:/app/backend/static/app/releases

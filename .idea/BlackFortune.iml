@@ -5,6 +5,7 @@
       <sourceFolder url="file://$MODULE_DIR$/ops-management/backend" isTestSource="false" />
       <excludeFolder url="file://$MODULE_DIR$/.venv" />
       <excludeFolder url="file://$MODULE_DIR$/ops-management/backend/.venv" />
+      <excludeFolder url="file://$MODULE_DIR$/sc-control-tower/backend/.venv" />
     </content>
     <orderEntry type="jdk" jdkName="Python 3.14 (BlackFortune)" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />

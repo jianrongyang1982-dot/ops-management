@@ -1,0 +1,116 @@
+{
+  "pages": [
+    {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom",
+        "appPlus": { "statusbar": { "immersed": true } }
+      }
+    },
+    {
+      "path": "pages/workbench/workbench",
+      "style": {
+        "navigationBarTitleText": "工作台",
+        "navigationBarBackgroundColor": "#6B5CE7",
+        "navigationBarTextStyle": "white",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/mine",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationBarBackgroundColor": "#6B5CE7",
+        "navigationBarTextStyle": "white",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/home/home",
+      "style": {
+        "navigationBarTitleText": "首页",
+        "navigationBarBackgroundColor": "#6B5CE7",
+        "navigationBarTextStyle": "white",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/workorder/list",
+      "style": { "navigationBarTitleText": "工单管理", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/workorder/detail",
+      "style": { "navigationBarTitleText": "工单详情", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/workorder/create",
+      "style": { "navigationBarTitleText": "发起申请", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/workorder/checkin",
+      "style": { "navigationBarTitleText": "到场打卡", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/workorder/photo",
+      "style": { "navigationBarTitleText": "成果拍照", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/notice/list",
+      "style": { "navigationBarTitleText": "通知公告", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/notice/detail",
+      "style": { "navigationBarTitleText": "通知详情", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/notice/messages",
+      "style": { "navigationBarTitleText": "站内消息", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/report/list",
+      "style": { "navigationBarTitleText": "报表中心", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/report/view",
+      "style": { "navigationBarTitleText": "报表查询", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/setting/profile",
+      "style": { "navigationBarTitleText": "个人资料", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/setting/password",
+      "style": { "navigationBarTitleText": "修改密码", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/setting/server",
+      "style": { "navigationBarTitleText": "配置中心", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    },
+    {
+      "path": "pages/setting/about",
+      "style": { "navigationBarTitleText": "关于我们", "navigationBarBackgroundColor": "#6B5CE7", "navigationBarTextStyle": "white" }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "供应链控制塔",
+    "navigationBarBackgroundColor": "#6B5CE7",
+    "backgroundColor": "#F4F5FA",
+    "backgroundTextStyle": "dark",
+    "app-plus": {
+      "background": "#F4F5FA"
+    }
+  },
+  "tabBar": {
+    "color": "#9AA0B0",
+    "selectedColor": "#6B5CE7",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "首页", "iconPath": "static/tab-home.png", "selectedIconPath": "static/tab-home-active.png" },
+      { "pagePath": "pages/workbench/workbench", "text": "工作台", "iconPath": "static/tab-work.png", "selectedIconPath": "static/tab-work-active.png" },
+      { "pagePath": "pages/mine/mine", "text": "我的", "iconPath": "static/tab-mine.png", "selectedIconPath": "static/tab-mine-active.png" }
+    ]
+  }
+}

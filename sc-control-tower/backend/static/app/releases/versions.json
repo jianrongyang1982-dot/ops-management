@@ -1,0 +1,20 @@
+{
+  "android": {
+    "latest": "1.2.2",
+    "versionCode": 104,
+    "type": "full",
+    "url": "http://150.109.65.169:8001/app-releases/1.2.2/ops-android-1.2.2-debug.apk",
+    "sha256": "323e1a8de9356abc7d725964ae62909045a0a2787f647582e23e9525bdcb33d6",
+    "force": false,
+    "note": "1.2.2：系统整体更名为「供应链控制塔 SC Control Tower」，登录页与移动端同步更新名称。"
+  },
+  "ios": {
+    "latest": "1.0.0",
+    "versionCode": 100,
+    "type": "store",
+    "url": "",
+    "sha256": "",
+    "force": false,
+    "note": "请前往 App Store 更新"
+  }
+}
