@@ -125,7 +125,15 @@ const checkedCount = computed(() => categoryRows.value.filter(r => r.checked).le
 function buildRows(categoryList, rels) {
   const relMap = {}
   for (const r of rels) relMap[r.categoryid] = r
-  return categoryList.map((c, idx) => {
+  // 品类按 categoryid 去重（主数据表存在重复 categoryid 的历史记录），避免同一品类出现两行
+  const seen = new Set()
+  const uniq = (categoryList || []).filter(c => {
+    const cid = String(c.categoryid || '')
+    if (!cid || seen.has(cid)) return false
+    seen.add(cid)
+    return true
+  })
+  return uniq.map((c, idx) => {
     const rel = relMap[c.categoryid]
     return {
       categoryid: c.categoryid,

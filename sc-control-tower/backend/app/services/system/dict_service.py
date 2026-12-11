@@ -10,6 +10,7 @@ import time
 import logging
 
 from app.core.database import fetch_all
+from app.core.ports import port_display_name
 from app.schemas import DictItem
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,23 @@ def _label(code, name, lang: str) -> str:
     if _is_en(lang):
         return code_s
     return str(name or code_s)
+
+
+def _label_with_code(code, name, lang: str) -> str:
+    """label 带上代码，便于下拉框按英文代码/简称检索
+
+    中文：`达飞 (CMDU)`、`宁波港 (CNNGB)`；英文：`CMDU`、`CNNGB`
+    名称与代码相同时不重复拼接。
+    """
+    code_s = str(code or "").strip()
+    if _is_en(lang):
+        return code_s
+    name_s = str(name or "").strip()
+    if not code_s:
+        return name_s
+    if not name_s or name_s.upper() == code_s.upper():
+        return code_s
+    return f"{name_s} ({code_s})"
 
 
 def get_owners(lang: str = "zh-CN") -> List[DictItem]:
@@ -92,22 +110,30 @@ def get_brands(lang: str = "zh-CN") -> List[DictItem]:
 
 
 def get_forwarders(lang: str = "zh-CN") -> List[DictItem]:
+    """货代：value 存代码；label 带代码（`亦邦 (YB)`），支持中文名与英文代码检索"""
     def load():
         rows = fetch_all(
             "SELECT fieldvalue AS code, lookup AS name FROM glsdb.lookupitem "
             "WHERE locale='zh-CN' AND lookupid='FORWARD'"
         )
-        return [DictItem(value=str(r["code"]), label=_label(r["code"], r["name"], lang)) for r in rows]
+        return [
+            DictItem(value=str(r["code"]), label=_label_with_code(r["code"], r["name"], lang))
+            for r in rows
+        ]
     return _cached("forwarders", lang, load)
 
 
 def get_ship_companies(lang: str = "zh-CN") -> List[DictItem]:
+    """船公司：value 存飞驼 carrierCode；label 带代码，支持英文/代码检索"""
     def load():
         rows = fetch_all(
             "SELECT fieldvalue AS code, lookup AS name FROM glsdb.lookupitem "
             "WHERE locale='zh-CN' AND lookupid='FEITUOCARRIERCODE'"
         )
-        return [DictItem(value=str(r["code"]), label=_label(r["code"], r["name"], lang)) for r in rows]
+        return [
+            DictItem(value=str(r["code"]), label=_label_with_code(r["code"], r["name"], lang))
+            for r in rows
+        ]
     return _cached("ship_co", lang, load)
 
 
@@ -123,6 +149,12 @@ def get_warehouses(lang: str = "zh-CN") -> List[DictItem]:
 
 
 def get_ports(kind: str, lang: str = "zh-CN") -> List[DictItem]:
+    """起运港/目的港字典
+
+    - value 存飞驼港区代码（CNSHA/CNNGB...），与数据库 `pol`/`pod` 一致
+    - 起运港 label 用**英文城市名 + 代码**（`NINGBO (CNNGB)`），既符合用户阅读习惯，
+      又能直接输入 `cnngb` / `ningbo` 检索；未收录的城市回退中文名 + 代码
+    """
     lookupid = "FEITUOPORTCODE" if kind == "pol" else "DestPORTCODE"
 
     def load():
@@ -131,11 +163,21 @@ def get_ports(kind: str, lang: str = "zh-CN") -> List[DictItem]:
             "WHERE locale='zh-CN' AND lookupid=%s",
             (lookupid,),
         )
-        return [DictItem(value=str(r["code"]), label=_label(r["code"], r["name"], lang)) for r in rows]
+        if kind != "pol":
+            return [DictItem(value=str(r["code"]), label=_label(r["code"], r["name"], lang)) for r in rows]
+        items = []
+        for r in rows:
+            code = str(r["code"] or "").strip()
+            en_name = port_display_name(code)
+            # port_display_name 未收录时原样返回代码，此时用中文名兜底
+            display = en_name if en_name and en_name.upper() != code.upper() else str(r["name"] or code)
+            items.append(DictItem(value=code, label=_label_with_code(code, display, lang)))
+        return items
     return _cached(f"ports_{kind}", lang, load)
 
 
 def get_cargotypes(lang: str = "zh-CN") -> List[DictItem]:
+    """货物类型：与每周更新 Excel 的「商品/非商」列一致，0=非商(非商品)、1=商品"""
     if _is_en(lang):
-        return [DictItem(value="0", label="Product"), DictItem(value="1", label="Non-product")]
-    return [DictItem(value="0", label="商品"), DictItem(value="1", label="非商品")]
+        return [DictItem(value="0", label="Non-product"), DictItem(value="1", label="Product")]
+    return [DictItem(value="0", label="非商品"), DictItem(value="1", label="商品")]

@@ -68,6 +68,7 @@ class CategoryIn(BaseModel):
     sale_mix_pct: float = 0
     fc_buy_plan: float = 0
     cost_rate: float = 0.3240
+    new_ratio: float = 30.0   # 新品默认比例（%，0-100），采购分解生成时引用
 
 
 class CategoryGenerateIn(BaseModel):

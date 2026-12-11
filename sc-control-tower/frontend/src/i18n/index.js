@@ -1,5 +1,6 @@
 import { createI18n } from 'vue-i18n'
 import { ar as arRaw } from './ar'
+import { otbPlan } from './otbPlan'
 
 // 语言包：中文为基准，英文逐一对应
 const zhCN = {
@@ -145,6 +146,7 @@ const zhCN = {
       target: '目标', diff: '差额', valid: '✓ 校验通过', invalid: '✗ 校验不通过：请调整 Sale Mix 使汇总等于目标',
       buCode: 'BU代码', brandCode: '品牌编码', brandName: '品牌名称', catLevel: '（品类级）',
       catCode: '品类代码', catName: '品类名称', costRate: '成本率',
+      newRatio: '新品默认比例 %', newRatioTip: '该品类采购分解生成时的新品比例初值（0–100%），可后续在采购分解页逐季调整',
       genTitle: '新增品类（按BU自动生成）',
       genTip: '选择 BU 后，系统按链路「BU → BU对应品牌 → 品牌对应品类」自动生成品牌×品类明细行；品类代码取主数据3位数字编码；已存在的组合会跳过。',
       pickBu: '请选择BU', close: '关闭', generate: '生成品类',
@@ -292,6 +294,7 @@ const zhCN = {
     sn: '序号',
     brandName: '品牌',
     shipName: '船名',
+    voyage: '航次',
     pol: '起运港',
     pod: '目的港',
     eta: '预计到港',
@@ -321,6 +324,9 @@ const zhCN = {
     editTitle: '编辑集装箱',
     warehouse: '仓库',
     cargoType: '货物类型',
+    cargoTypeFilter: '商品/非商',
+    autoSyncHint: '自动同步：每 {m} 分钟 · 下次 {next}',
+    autoSyncTip: '飞驼与物流各自每 30 分钟自动请求一次；flag=100（已完成）的记录不再请求，点「重置」可恢复同步',
     warehouseBinNo: '集装柜号',
     loadDate: '装货日期',
     etaField: '预计到达',
@@ -329,11 +335,11 @@ const zhCN = {
     selectDate: '选择日期',
     // 导入
     importTitle: 'Excel 导入',
-    importTemplate: '模板列顺序：SN / Brand / WH / Forwarder / BL / SHIP CO / SHIP NAME / CONTAINER NO. / POL / POD / Load date / ETA / period / Remark',
+    importTemplate: '支持多个 sheet 页一起导入；列顺序：SN / Brand / WH / Forwarder / BL / SHIP CO / SHIP NAME / CONTAINER NO. / POL / POD / Load date / ETA / period / 商品/非商(0非商 1商品) / Remark。同一 BL+集装箱号+品牌重复导入时只覆盖货物类型。',
     importDrag: '拖拽文件到此处，或',
     importClick: '点击选择',
     importStart: '开始导入',
-    importResult: '导入完成：成功 {imported} 条，重复跳过 {skipped_duplicate} 条，无效 {skipped_invalid} 条',
+    importResult: '导入完成（{sheets} 个 sheet）：新增 {imported} 条，仅覆盖货物类型 {updated_cargotype} 条，重复跳过 {skipped_duplicate} 条，无效 {skipped_invalid} 条',
     importTip: '导入提示',
     // 消息
     needBrand: '请选择品牌',
@@ -378,9 +384,16 @@ const zhCN = {
     currentStatus: '当前状态',
     planned: '计划（未实际发生）',
     actual: '实际发生',
+    forecast: '预计到达（未装船前为计划）',
     plannedMark: '计划',
     acceptDuration: '验收时长',
     shelfDuration: '上架时长',
+    // 导入/更新审计字段
+    creator: '导入人员',
+    creatorFilter: '导入人',
+    createtime: '导入时间',
+    modifier: '更新人员',
+    modifytime: '更新时间',
   },
   dashboard: {
     title: '集装箱看板',
@@ -990,6 +1003,32 @@ const zhCN = {
     roles: '角色',
     noRoleTip: '未分配角色的员工默认可见全部菜单',
   },
+  dataPerm: {
+    kw: '账号/姓名',
+    kwPh: '输入账号或姓名搜索',
+    add: '新增数据权限',
+    tip: '按人员设置可访问的品类与品牌；未配置的人员不受数据权限限制',
+    seq: '序号',
+    colUser: '账号',
+    colName: '姓名',
+    colPost: '岗位',
+    colCats: '授权品类',
+    colBrands: '授权品牌',
+    colUpdated: '引入时间',
+    dialogTitle: '设定数据权限',
+    fldUser: '人员',
+    fldPost: '岗位',
+    fldCats: '授权品类',
+    fldBrands: '授权品牌',
+    phUser: '输入账号或姓名搜索',
+    phPost: '选择人员后自动带出',
+    phCats: '不选表示不限品类',
+    phBrands: '不选表示不限品牌',
+    msgUser: '请选择人员',
+    msgEmpty: '请至少选择一个品类或品牌',
+    delConfirm: '确认清空「{name}」的品类与品牌授权？',
+    scopeHint: '授权全局生效（不分财年、不分 BU）；品类与品牌都留空表示该人员不受数据权限限制。',
+  },
   syslog: {
     tip: '记录本系统所有账号的登录尝试，包含成功与失败。',
     usercode: '账号',
@@ -1240,6 +1279,7 @@ const enUS = {
       target: 'Target', diff: 'Diff', valid: '✓ Valid', invalid: '✗ Invalid: adjust Sale Mix so total equals target',
       buCode: 'BU Code', brandCode: 'Brand Code', brandName: 'Brand Name', catLevel: '(Category Level)',
       catCode: 'Category Code', catName: 'Category Name', costRate: 'Cost Rate',
+      newRatio: 'Default New Ratio %', newRatioTip: 'Initial new-product ratio (0–100%) when generating this category in the purchase split; adjustable per quarter later',
       genTitle: 'Add Category (Auto by BU)',
       genTip: 'After selecting BU, system auto-generates brand×category rows via chain "BU → BU-Brand → Brand-Category"; category code uses 3-digit master data code; existing combos are skipped.',
       pickBu: 'Please select BU', close: 'Close', generate: 'Generate Category',
@@ -1413,6 +1453,7 @@ const enUS = {
     sn: 'No.',
     brandName: 'Brand',
     shipName: 'Vessel',
+    voyage: 'Voyage',
     pol: 'Port of Loading',
     pod: 'Port of Discharge',
     eta: 'ETA',
@@ -1441,6 +1482,9 @@ const enUS = {
     editTitle: 'Edit Container',
     warehouse: 'Warehouse',
     cargoType: 'Cargo Type',
+    cargoTypeFilter: 'Product / Non-product',
+    autoSyncHint: 'Auto sync: every {m} min · next {next}',
+    autoSyncTip: 'Freightower and logistics each run every 30 minutes; records with flag=100 (completed) are skipped until reset',
     warehouseBinNo: 'Container Bin No.',
     loadDate: 'Load Date',
     etaField: 'ETA',
@@ -1448,11 +1492,11 @@ const enUS = {
     requiredField: 'Required',
     selectDate: 'Select date',
     importTitle: 'Excel Import',
-    importTemplate: 'Column order: SN / Brand / WH / Forwarder / BL / SHIP CO / SHIP NAME / CONTAINER NO. / POL / POD / Load date / ETA / period / Remark',
+    importTemplate: 'All sheets are imported together. Columns: SN / Brand / WH / Forwarder / BL / SHIP CO / SHIP NAME / CONTAINER NO. / POL / POD / Load date / ETA / period / Goods Type (0=Non-product, 1=Product) / Remark. Re-importing the same B/L + Container + Brand only overwrites the cargo type.',
     importDrag: 'Drag file here, or',
     importClick: 'click to select',
     importStart: 'Start Import',
-    importResult: 'Import done: {imported} imported, {skipped_duplicate} duplicates skipped, {skipped_invalid} invalid',
+    importResult: 'Import done ({sheets} sheets): {imported} imported, {updated_cargotype} cargo type updated, {skipped_duplicate} duplicates skipped, {skipped_invalid} invalid',
     importTip: 'Import Notice',
     needBrand: 'Please select a brand',
     needContainerNo: 'Please enter container number',
@@ -1491,9 +1535,15 @@ const enUS = {
     currentStatus: 'Current Status',
     planned: 'Planned (not yet occurred)',
     actual: 'Actual',
+    forecast: 'Estimated (planned until loaded)',
     plannedMark: 'PLAN',
     acceptDuration: 'Acceptance Duration',
     shelfDuration: 'Putaway Duration',
+    creator: 'Importer',
+    creatorFilter: 'Importer',
+    createtime: 'Import Time',
+    modifier: 'Updated By',
+    modifytime: 'Update Time',
   },
   dashboard: {
     title: 'Container Dashboard',
@@ -2103,6 +2153,32 @@ const enUS = {
     roles: 'Roles',
     noRoleTip: 'Users without roles can access all menus by default',
   },
+  dataPerm: {
+    kw: 'Account / Name',
+    kwPh: 'Search by account or name',
+    add: 'Add Data Permission',
+    tip: 'Assign categories and brands per user; users without configuration are unrestricted',
+    seq: 'No.',
+    colUser: 'Account',
+    colName: 'Name',
+    colPost: 'Position',
+    colCats: 'Categories',
+    colBrands: 'Brands',
+    colUpdated: 'Created',
+    dialogTitle: 'Set Data Permission',
+    fldUser: 'User',
+    fldPost: 'Position',
+    fldCats: 'Categories',
+    fldBrands: 'Brands',
+    phUser: 'Search by account or name',
+    phPost: 'Auto-filled after selecting a user',
+    phCats: 'Empty = all categories',
+    phBrands: 'Empty = all brands',
+    msgUser: 'Please select a user',
+    msgEmpty: 'Select at least one category or brand',
+    delConfirm: 'Clear all category and brand permissions for "{name}"?',
+    scopeHint: 'Permissions apply globally (not by fiscal year or BU); leaving both empty means no data restriction.',
+  },
   syslog: {
     tip: 'Records all sign-in attempts to this system, successful and failed.',
     usercode: 'User Code',
@@ -2248,6 +2324,11 @@ export const STATUS_KEY_MAP = {
 // 阿文词条未覆盖的 key 自动回退英文（布局保持 LTR，仅切换文字）
 const ar = Object.create(enUS)
 Object.assign(ar, arRaw)
+
+// 合并 OTB 编制页面词条到各语言（otbPlan 命名空间）
+zhCN.otbPlan = otbPlan.zhCN
+enUS.otbPlan = otbPlan.enUS
+ar.otbPlan = otbPlan.enUS
 
 // 从 localStorage 读取持久化语言，默认中文
 const savedLang = localStorage.getItem('lang') || 'zhCN'

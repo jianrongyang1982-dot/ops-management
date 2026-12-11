@@ -227,6 +227,35 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; }
 .search-card .el-date-editor--daterange, .search-card .el-date-editor--datetimerange { width: 250px; }
 .search-card-actions { display: flex; justify-content: flex-end; gap: var(--fa-space-2); padding-bottom: var(--fa-space-3); }
 
+/* 查询条件网格：标签左对齐 + 控件撑满，整行横向铺开 */
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.search-grid .el-form-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 0;
+}
+.search-grid .el-form-item__label {
+  width: 90px !important;
+  flex: 0 0 90px;
+  text-align: right;
+  padding: 0 8px 0 0;
+  line-height: 32px;
+  font-size: 12px;
+  color: var(--fa-text-3, #6b7280);
+}
+.search-grid .el-form-item__content { flex: 1; min-width: 0; }
+.search-grid .el-input,
+.search-grid .el-select,
+.search-grid .el-date-editor { width: 100%; }
+@media (max-width: 1400px) {
+  .search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* 表格卡片 */
 .table-card {
   background: var(--fa-surface); padding: var(--fa-space-3) var(--fa-space-4) var(--fa-space-3);
@@ -293,6 +322,30 @@ html.dark .header-search .el-input__wrapper { background: #262626; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; flex-shrink: 0; }
 .toolbar .el-select { width: 160px; }
 .toolbar .el-input { width: 180px; }
+/* 工具栏右侧：自动同步状态 + 总数 */
+.toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; color: #909399; font-size: 13px; }
+.auto-sync-hint { font-size: 12px; color: #909399; background: #f4f4f5; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+html.dark .auto-sync-hint { background: #262626; color: #a3a6ad; }
+
+/* 在途整柜查询区：标签 + 控件 5 列网格（9 个条件 + 按钮正好两行） */
+.container-filter { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #f0f2f5; flex-shrink: 0; }
+.filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 14px; align-items: center; }
+.filter-item { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.filter-label { flex: 0 0 66px; text-align: right; font-size: 13px; color: #606266; white-space: nowrap; }
+.filter-item .el-select, .filter-item .el-input { flex: 1 1 auto; width: auto; min-width: 0; }
+.filter-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 1300px) {
+  .filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .filter-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 1000px) {
+  .filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+html.dark .container-filter { border-bottom-color: #303133; }
+html.dark .filter-label { color: #a3a6ad; }
 .table-flex { flex: 1; min-height: 0; overflow: hidden; }
 .pagination { display: flex; justify-content: flex-end; margin-top: 16px; flex-shrink: 0; }
 
@@ -324,11 +377,16 @@ html.dark .header-search .el-input__wrapper { background: #262626; }
 .head-duration { display: inline-flex; align-items: center; gap: 4px; color: #909399; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
 .head-duration b { font-size: 16px; font-weight: 700; color: #e6a23c; letter-spacing: .3px; }
 .card-head-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-.card-info { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px 12px; padding: 12px 0; }
+/* 卡片信息网格：14 项按 7 列排两行（柜/仓/货代/船 → 港口/日期/天数/状态），窄屏自动降列 */
+.card-info { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; }
+@media (max-width: 1500px) { .card-info { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .card-info { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .info-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .info-label { font-size: 11px; color: #909399; }
 .info-value { font-size: 13px; color: #303133; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .info-remark { grid-column: 1 / -1; }
+/* 审计信息（导入人员/导入时间/更新人员/更新时间）固定一行四列 */
+.card-audit { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; padding: 0 0 10px; }
 /* 链路条分两组 */
 .track-groups { display: flex; flex-direction: column; gap: 10px; }
 .track-group { border-top: 1px dashed #ebeef5; padding-top: 8px; }
@@ -356,6 +414,10 @@ html.dark .header-search .el-input__wrapper { background: #262626; }
 .track-node.estimated.reached .track-dot { background: #c0c4cc; border-color: #c0c4cc; box-shadow: 0 0 0 3px #f4f4f5; }
 .track-node.estimated.reached .track-label { color: #a8abb2; }
 .plan-mark { margin-left: 3px; font-size: 10px; color: #909399; }
+/* 未发生的节点（无日期）：连线一律虚线，与「已发生 = 实线」区分 */
+.track-node:not(.reached) .track-line::before {
+  background: repeating-linear-gradient(90deg, #e4e7ed 0, #e4e7ed 4px, transparent 4px, transparent 7px);
+}
 /* 物流链路条显示日期+时间，字号稍小避免拥挤 */
 .logistic-group .track-date { font-size: 10px; letter-spacing: -0.2px; }
 
@@ -478,3 +540,40 @@ html.dark .dual-child.active { background: #1d3b5c; }
 .sidebar-logo:has(.logo-img.collapsed) { padding: 0 8px; justify-content: center; }
 .logo-img.collapsed { max-width: 48px; }
 .top-menu-logo .logo-img { max-height: calc(var(--layout-header-height) - 8px); }
+
+/* ================================================================
+ * RTL 镜像（阿拉伯语 ar 时由 <html dir="rtl"> 触发）
+ * 目标：导航外壳（侧边栏 / 头部 / 菜单 / 标签 / 面包屑）整体右到左镜像；
+ *      页面正文 .content 暂保持 LTR（中文尚未翻译，避免被破坏），
+ *      待页面正文迁移 i18n 后，移除下方 .content 的 direction:ltr 即可全量 RTL。
+ * ================================================================ */
+[dir="rtl"] .sidebar {
+  border-right: none;
+  border-left: 1px solid var(--fa-border);
+}
+[dir="rtl"] .sidebar-logo { direction: rtl; text-align: right; }
+[dir="rtl"] .sidebar-logo .el-icon { margin-right: 0; margin-left: 8px; }
+[dir="rtl"] .sidebar-menu .el-menu-item.is-active {
+  border-right: none;
+  border-left: 3px solid var(--el-color-primary, #409eff);
+}
+[dir="rtl"] .sidebar-menu .el-sub-menu .el-menu-item {
+  padding-left: 0 !important;
+  padding-right: 46px !important;
+}
+/* 菜单内图标与折叠箭头的镜像 */
+[dir="rtl"] .sidebar-menu .el-menu-item .el-icon,
+[dir="rtl"] .sidebar-menu .el-sub-menu__title .el-icon { margin-right: 0; margin-left: 6px; }
+[dir="rtl"] .sidebar-menu .el-sub-menu__icon-arrow { right: auto; left: 20px; }
+/* 头部左右区自动互换，仅补文字对齐 */
+[dir="rtl"] .header-left { direction: rtl; }
+[dir="rtl"] .header-right { direction: rtl; }
+[dir="rtl"] .search-card-actions { justify-content: flex-start; }
+/* 双列 / 顶部菜单布局的描边镜像 */
+[dir="rtl"] .dual-groups { border-right: none; border-left: 1px solid var(--fa-border); }
+[dir="rtl"] .dual-group,
+[dir="rtl"] .dual-child { border-left: none; border-right: 3px solid transparent; }
+[dir="rtl"] .dual-group.active,
+[dir="rtl"] .dual-child.active { border-right-color: var(--el-color-primary); }
+/* 页面正文保持 LTR（阶段一：正文尚未翻译） */
+[dir="rtl"] .content { direction: ltr; }

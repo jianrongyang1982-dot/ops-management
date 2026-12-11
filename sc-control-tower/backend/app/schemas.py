@@ -79,6 +79,7 @@ class ContainerOut(BaseModel):
     container_no: Optional[str] = None
     warehousebinno: Optional[str] = None
     pol: Optional[str] = None
+    pol_name: Optional[str] = None  # 起运港展示名（CNNGB -> NINGBO），由后端映射
     pod: Optional[str] = None
     load_date: Optional[datetime] = None
     eta: Optional[datetime] = None
@@ -112,6 +113,9 @@ class ContainerOut(BaseModel):
     flag: Optional[int] = None
     creator: Optional[str] = None
     createtime: Optional[datetime] = None
+    # 更新人员 / 更新时间：飞驼请求成功后由 writeback 回写，自动请求时 modifier=auto
+    modifier: Optional[str] = None
+    modifytime: Optional[datetime] = None
     status: Optional[str] = None
     # 是否延误（与 status 正交：延误不再作为状态值）
     is_delay: Optional[int] = None
@@ -134,6 +138,9 @@ class ImportResult(BaseModel):
     imported: int
     skipped_duplicate: int
     skipped_invalid: int
+    # 重复键（品牌+提单号+集装箱号）再次导入时只覆盖 cargotype 的记录数
+    updated_cargotype: int = 0
+    sheets: int = 0
     errors: List[str] = []
 
 

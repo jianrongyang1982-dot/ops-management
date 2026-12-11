@@ -9,6 +9,8 @@
  */
 import HomeDashboard from '../views/dashboard/HomeDashboard.vue'
 import ContainerList from '../views/container/ContainerList.vue'
+import ContainerQuery from '../views/container/ContainerQuery.vue'
+import AirQuery from '../views/container/AirQuery.vue'
 import Dashboard from '../views/dashboard/Dashboard.vue'
 import PerformanceCoefficient from '../views/performance/PerformanceCoefficient.vue'
 import PerformanceEmployee from '../views/performance/PerformanceEmployee.vue'
@@ -20,6 +22,21 @@ import OtbSalesCurve from '../views/otb/OtbSalesCurve.vue'
 import OtbReplenishment from '../views/otb/OtbReplenishment.vue'
 import BuDefinition from '../views/otb/BuDefinition.vue'
 import BuBrandRelation from '../views/otb/BuBrandRelation.vue'
+import MmsOtbTarget from '../views/otb/MmsOtbTarget.vue'
+import OtbShop from '../views/otb/planning/OtbShop.vue'
+import OtbCurrencyExchangeRate from '../views/otb/planning/OtbCurrencyExchangeRate.vue'
+import OtbCountryTax from '../views/otb/planning/OtbCountryTax.vue'
+import OtbBusinessFiscalYear from '../views/otb/planning/OtbBusinessFiscalYear.vue'
+import OtbCategoryOwner from '../views/otb/planning/OtbCategoryOwner.vue'
+import OtbMerchandisePlan from '../views/otb/planning/OtbMerchandisePlan.vue'
+import OtbParamSetting from '../views/otb/planning/OtbParamSetting.vue'
+import OtbSalesTarget from '../views/otb/planning/OtbSalesTarget.vue'
+import OtbSalesTargetQuery from '../views/otb/planning/OtbSalesTargetQuery.vue'
+import OtbShopTarget from '../views/otb/planning/OtbShopTarget.vue'
+import OtbShopSalesQuery from '../views/otb/planning/OtbShopSalesQuery.vue'
+import OtbSalesTargetSplit from '../views/otb/planning/OtbSalesTargetSplit.vue'
+import OtbPurchaseTargetSplit from '../views/otb/planning/OtbPurchaseTargetSplit.vue'
+import OtbCategoryPlan from '../views/otb/planning/OtbCategoryPlan.vue'
 import SystemLoginLog from '../views/system/SystemLoginLog.vue'
 import SystemOnlineUsers from '../views/system/SystemOnlineUsers.vue'
 import SystemChangePassword from '../views/system/SystemChangePassword.vue'
@@ -30,11 +47,13 @@ import IssueRoles from '../views/issue/IssueRoles.vue'
 import IssueCreatePage from '../views/issue/IssueCreatePage.vue'
 import IssueDetailPage from '../views/issue/IssueDetailPage.vue'
 import SystemPermission from '../views/system/SystemPermission.vue'
+import DataPermission from '../views/system/DataPermission.vue'
 import SystemOperationLog from '../views/system/SystemOperationLog.vue'
 import SystemLogManage from '../views/system/SystemLogManage.vue'
 import SystemAnnouncement from '../views/system/SystemAnnouncement.vue'
 import SystemApiManage from '../views/system/SystemApiManage.vue'
 import SystemSettings from '../views/system/SystemSettings.vue'
+import FeituoQueryLog from '../views/system/FeituoQueryLog.vue'
 import NoticePublish from '../views/notice/NoticePublish.vue'
 import NoticeManage from '../views/notice/NoticeManage.vue'
 import NoticeList from '../views/notice/NoticeList.vue'
@@ -55,6 +74,8 @@ export const VIEW_MAP: Record<string, any> = {
 
   // 集装箱
   '/container/list': ContainerList,
+  '/container/query': ContainerQuery,
+  '/container/air-query': AirQuery,
   '/container/dashboard': Dashboard,
 
   // 绩效
@@ -68,6 +89,29 @@ export const VIEW_MAP: Record<string, any> = {
   '/otb/brand-category': OtbBrandCategory,
   '/otb/sales-curve': OtbSalesCurve,
   '/otb/replenishment': OtbReplenishment,
+  '/otb/mms-target': MmsOtbTarget,
+
+  // OTB 编制 · 基础设定
+  '/otb/otb_shop': OtbShop,
+  '/otb/otb_currencyExchangeRate': OtbCurrencyExchangeRate,
+  '/otb/otb_country_tax': OtbCountryTax,
+  '/otb/otb_business_fiscal_year': OtbBusinessFiscalYear,
+  '/otb/otb_category_owner': OtbCategoryOwner,
+  '/otb/otb_merchandise_plan': OtbMerchandisePlan,
+  '/otb/otb_param_setting': OtbParamSetting,
+
+  // OTB 编制 · 目标编制
+  '/otb/otb_sales_target': OtbSalesTarget,
+  '/otb/otb_sales_target_query': OtbSalesTargetQuery,
+  '/otb/otb_shop_target': OtbShopTarget,
+  '/otb/otb_shop_sales_query': OtbShopSalesQuery,
+
+  // OTB 编制 · 分解产出
+  '/otb/otb_sales_target_split': OtbSalesTargetSplit,
+  '/otb/otb_purchase_target_split': OtbPurchaseTargetSplit,
+
+  // OTB 编制 · 品类规划
+  '/otb/otb_category_plan': OtbCategoryPlan,
 
   // BU
   '/bu/definition': BuDefinition,
@@ -121,6 +165,8 @@ export const VIEW_MAP: Record<string, any> = {
   '/system/settings': SystemSettings,
   '/system/change-password': SystemChangePassword,
   '/system/permission': SystemPermission,
+  '/system/data-permission': DataPermission,
+  '/system/feituo-query-log': FeituoQueryLog,
 }
 
 /**

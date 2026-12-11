@@ -94,9 +94,11 @@ instance.interceptors.request.use((config) => {
   const lang = currentLocale()
   config.headers['Accept-Language'] = lang === 'zhCN' ? 'zh-CN' : (lang === 'ar' ? 'ar' : 'en-US')
 
-  // GET/DELETE 统一以 JSON 打包传参：params -> ?q={"a":1,"b":"x"}
-  // 浏览器 GET 请求无法携带 body，故以 query 中的 JSON 字符串作为载体，
-  // 由后端中间件展开为标准 query 参数（接口签名零改动）。
+  // 只读查询（原 GET/DELETE 带参数）统一改为「POST + JSON body + 方法覆盖头」：
+  // 不再把参数打包进 ?q=JSON，URL 干净、body 为标准 JSON（对齐企业接口风格）。
+  // 后端 PostBodyAsGetMiddleware 会在路由匹配前把它还原为 GET/DELETE + query 参数，
+  // 既有 156 个路由签名零改动。需回退旧的 ?q=JSON(GET) 方案时，把下面开关置 false 即可。
+  const USE_POST_BODY = true
   const method = String(config.method || 'get').toLowerCase()
   if ((method === 'get' || method === 'delete') && config.params) {
     const params = config.params
@@ -115,7 +117,14 @@ instance.interceptors.request.use((config) => {
       const clean = strip(params as Record<string, unknown>)
       if (Object.keys(clean).length) packed = clean
     }
-    if (packed) {
+    if (packed && USE_POST_BODY) {
+      // 改为 POST + 标准 JSON body，并用方法覆盖头告知后端还原为原方法
+      config.method = 'post'
+      config.data = packed
+      config.params = undefined
+      config.headers['X-HTTP-Method-Override'] = method.toUpperCase()
+    } else if (packed) {
+      // 回退方案：?q=JSON（GET）
       config.params = { q: JSON.stringify(packed) }
       config.paramsSerializer = (p: Record<string, string>) => {
         const search = new URLSearchParams()

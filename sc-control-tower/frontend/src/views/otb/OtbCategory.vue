@@ -39,6 +39,20 @@
           </el-table-column>
           <el-table-column prop="category_code" :label="t('otb.cat.catCode')" width="100" sortable />
           <el-table-column prop="category_name" :label="t('otb.cat.catName')" min-width="140" sortable />
+          <!-- 新品默认比例：品类级属性，紧随品类名称更醒目；采购分解生成时引用为表 A 新品比例初值 -->
+          <el-table-column prop="new_ratio" :label="t('otb.cat.newRatio')" width="150">
+            <template #header>
+              <el-tooltip :content="t('otb.cat.newRatioTip')" placement="top">
+                <span>{{ t('otb.cat.newRatio') }}</span>
+              </el-tooltip>
+            </template>
+            <template #default="{ row }">
+              <el-input-number
+                v-model="row.new_ratio" :precision="2" :min="0" :max="100" :step="1"
+                :controls="false" size="small" style="width:100%"
+              />
+            </template>
+          </el-table-column>
           <el-table-column prop="sales_retail" label="SALES Retail" min-width="145" sortable>
             <template #default="{ row }"><span class="readonly-cell">{{ fmt(row.sales_retail) }}</span></template>
           </el-table-column>
@@ -128,7 +142,10 @@ const filteredRows = computed(() => {
 
 const dirty = computed(() => {
   if (rows.value.length !== original.value.length) return true
-  return rows.value.some((r, i) => Number(r.sale_mix_pct) !== Number(original.value[i]?.sale_mix_pct))
+  return rows.value.some((r, i) =>
+    Number(r.sale_mix_pct) !== Number(original.value[i]?.sale_mix_pct) ||
+    Number(r.new_ratio) !== Number(original.value[i]?.new_ratio)
+  )
 })
 
 async function loadBu() {
@@ -144,8 +161,8 @@ async function loadData() {
       api.get('/otb/categories', { params }),
       api.get('/otb/categories/check', { params }),
     ])
-    rows.value = (list || []).map(r => ({ ...r }))
-    original.value = (list || []).map(r => ({ ...r }))
+    rows.value = (list || []).map(r => ({ ...r, new_ratio: r.new_ratio != null ? Number(r.new_ratio) : 30 }))
+    original.value = (list || []).map(r => ({ ...r, new_ratio: r.new_ratio != null ? Number(r.new_ratio) : 30 }))
     check.value = chk || {}
   } finally { loading.value = false }
 }

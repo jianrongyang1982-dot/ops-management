@@ -6,6 +6,7 @@ import builtins
 import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 from urllib.parse import urlencode, parse_qsl
 
 from fastapi import FastAPI, Request
@@ -15,10 +16,11 @@ from fastapi.responses import FileResponse, Response
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.core.config import settings
+from app.core.method_override import PostBodyAsGetMiddleware
 from app.routers import (
     auth, dict, containers, sync, dashboard, performance, otb, bu, system, issue,
     menu, operation_log, request_log,     announcement, api_manage, notice, report,
-    master_data, order, app_version,
+    master_data, order, app_version, mms_otb_target, otb_planning, data_permission,
 )
 from app.services.logistics import freightower_service, logistics_service
 from app.services.system import operation_log_service, request_log_service
@@ -34,9 +36,12 @@ logger = logging.getLogger(__name__)
 scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
 
 
-def scheduled_sync():
-    """定时同步任务：飞驼 API + 物流 API（默认每 30 分钟，只跳过全完成记录）"""
-    logger.info("定时同步任务开始")
+def job_sync_freightower():
+    """定时同步[飞驼]：每 SYNC_INTERVAL_MINUTES 分钟一次（默认 30 分钟）
+
+    只处理未完成记录（flag<>100 且未「到港+还柜」），同一提单只调一次接口。
+    """
+    logger.info("定时[飞驼]开始")
     try:
         result = freightower_service.sync_all()
         logger.info(
@@ -45,6 +50,15 @@ def scheduled_sync():
         )
     except Exception as e:
         logger.exception("定时[飞驼]同步异常：%s", e)
+
+
+def job_sync_logistics():
+    """定时同步[物流]：每 SYNC_INTERVAL_MINUTES 分钟一次（默认 30 分钟）
+
+    只处理商品(cargotype<>0)且未完成(flag<>100)的记录，与飞驼任务相互独立，
+    飞驼接口慢/超时不会拖住物流同步。
+    """
+    logger.info("定时[物流]开始")
     try:
         result = logistics_service.sync_all_for_product()
         logger.info(
@@ -53,7 +67,10 @@ def scheduled_sync():
         )
     except Exception as e:
         logger.exception("定时[物流]同步异常：%s", e)
-    # 定时通知：到点自动发布
+
+
+def job_publish_notice():
+    """定时通知：到点自动发布（每 5 分钟扫一次，比原来 30 分钟更贴近设定时间）"""
     try:
         n = notice_service.publish_scheduled()
         if n:
@@ -64,17 +81,43 @@ def scheduled_sync():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 启动时注册定时任务
+    # 启动时注册定时任务：飞驼与物流各自独立，都是每 SYNC_INTERVAL_MINUTES 分钟一次。
+    # 首跑不等到一个周期后：飞驼启动 90 秒后先跑一次，物流错开 3 分钟，避免同时压接口。
+    interval = max(1, settings.SYNC_INTERVAL_MINUTES)
+    now = datetime.now(scheduler.timezone)
     scheduler.add_job(
-        scheduled_sync,
+        job_sync_freightower,
         "interval",
-        minutes=settings.SYNC_INTERVAL_MINUTES,
-        id="apis_sync",
+        minutes=interval,
+        id="sync_freightower",
         replace_existing=True,
-        next_run_time=None,  # 不立即执行，等一个周期
+        max_instances=1,
+        coalesce=True,
+        next_run_time=now + timedelta(seconds=90),
+    )
+    scheduler.add_job(
+        job_sync_logistics,
+        "interval",
+        minutes=interval,
+        id="sync_logistics",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        next_run_time=now + timedelta(minutes=3),
+    )
+    scheduler.add_job(
+        job_publish_notice,
+        "interval",
+        minutes=5,
+        id="publish_notice",
+        replace_existing=True,
+        next_run_time=now + timedelta(minutes=1),
     )
     scheduler.start()
-    logger.info("定时任务已启动，每 %s 分钟同步一次", settings.SYNC_INTERVAL_MINUTES)
+    logger.info(
+        "定时任务已启动：飞驼/物流每 %s 分钟（飞驼 90s 后首跑、物流 3min 后首跑），定时通知每 5 分钟",
+        interval,
+    )
     yield
     scheduler.shutdown(wait=False)
     logger.info("定时任务已关闭")
@@ -295,6 +338,12 @@ async def record_all_requests(request: Request, call_next):
             logger.warning("请求日志中间件异常: %s", exc)
 
 
+# 方法覆盖中间件（最外层，最先执行）：
+# 前端只读查询改为 POST + JSON body + X-HTTP-Method-Override: GET|DELETE，
+# 由此把请求在路由匹配前还原为 GET/DELETE + query 参数，既有路由签名零改动。
+app.add_middleware(PostBodyAsGetMiddleware)
+
+
 app.include_router(auth.router)
 app.include_router(dict.router)
 app.include_router(containers.router)
@@ -315,6 +364,9 @@ app.include_router(report.router)
 app.include_router(master_data.router)
 app.include_router(order.router)
 app.include_router(app_version.router)
+app.include_router(mms_otb_target.router)
+app.include_router(otb_planning.router)
+app.include_router(data_permission.router)
 
 
 @app.get("/health")

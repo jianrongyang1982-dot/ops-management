@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     # 飞驼开放平台
     FREIGHTOWER_TOKEN_URL: str = "http://openapi.freightower.com/auth/api/token"
     FREIGHTOWER_QUERY_URL: str = "http://openapi.freightower.com/application/v1/query"
+    # 空运：先订阅（POST /air/subscribe 取订阅ID），再按订阅ID查询（GET /air/observer/{订阅ID}）
+    FREIGHTOWER_AIR_SUBSCRIBE_URL: str = "http://openapi.freightower.com/air/subscribe"
+    FREIGHTOWER_AIR_OBSERVER_URL: str = "http://openapi.freightower.com/air/observer"
     FREIGHTOWER_CLIENT_ID: str = "f19969576877957a1"
     FREIGHTOWER_SECRET: str = "123456"
 
@@ -70,7 +73,7 @@ class Settings(BaseSettings):
     # 现场服务工单 / 运输管理附件存储（设计阶段配置，暂未启用业务代码）
     # bucket 名固定为 xc-attach / xc-public，不做环境变量覆盖
     XUANCHEN_STORAGE_TYPE: str = "minio"
-    XUANCHEN_MINIO_ENDPOINT: str = "http://150.109.65.169:9000"
+    XUANCHEN_MINIO_ENDPOINT: str = "http://scct.westlakeerp.com:9000"
     XUANCHEN_MINIO_AK: str = ""
     XUANCHEN_MINIO_SK: str = ""
     XUANCHEN_MINIO_PRESIGN_EXPIRE: int = 600

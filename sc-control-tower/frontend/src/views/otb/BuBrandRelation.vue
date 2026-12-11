@@ -2,11 +2,11 @@
   <div class="list-page">
     <div class="list-page-card rel-page">
       <div class="toolbar">
-        <el-select v-model="selectedBu" filterable :placeholder="t('bu.rel.pickBu')" style="width:220px" @change="onBuChange">
+        <el-select v-model="selectedBu" filterable :placeholder="t('bu.rel.pickBu')" style="width:220px" @change="onBuChange" @visible-change="onBuDropdown">
           <el-option v-for="b in buList" :key="b.bu_code" :label="b.label || b.bu_code" :value="b.bu_code" />
         </el-select>
         <el-input v-model="brandKeyword" :placeholder="t('bu.rel.searchBrand')" clearable style="width:200px" />
-        <el-button type="primary" @click="loadBrands"><el-icon><Search /></el-icon> {{ t('bu.rel.refresh') }}</el-button>
+        <el-button type="primary" @click="loadAll"><el-icon><Search /></el-icon> {{ t('bu.rel.refresh') }}</el-button>
         <el-button type="success" :disabled="!selectedBu" :loading="saving" @click="save">
           <el-icon><Check /></el-icon> {{ t('bu.rel.saveSetting') }}
         </el-button>
@@ -86,7 +86,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onActivated } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { Search, Check, OfficeBuilding } from '@element-plus/icons-vue'
@@ -216,6 +216,36 @@ async function save() {
 }
 
 onMounted(loadAll)
+
+// 只刷新左侧 BU 列表（不重载品牌行，避免丢掉未保存的勾选）。
+// 列表没变化就什么都不做；当前选中的 BU 被删掉时才切到第一个。
+async function refreshBuOptions() {
+  try {
+    const buOpts = (await api.get('/bu/options')) || []
+    const before = buList.value.map(b => b.bu_code).join('|')
+    buList.value = buOpts
+    const after = buOpts.map(b => b.bu_code).join('|')
+    if (before === after) return
+    if (!buOpts.some(b => b.bu_code === selectedBu.value)) {
+      selectedBu.value = buOpts.length ? buOpts[0].bu_code : ''
+      if (selectedBu.value) await loadBrands()
+      else brandRows.value = []
+    }
+  } catch (e) { /* 静默失败，用户可点「刷新」 */ }
+}
+
+// 页面被 keep-alive 缓存：从「BU 定义」新增 BU 后切回来时 onMounted 不会重跑，
+// 左侧 BU 列表会停留在旧数据，所以再次激活时补刷一次。
+let activatedOnce = false
+onActivated(() => {
+  if (!activatedOnce) { activatedOnce = true; return }
+  refreshBuOptions()
+})
+
+// 展开 BU 下拉时也刷新一次，保证新 BU 立即可选
+function onBuDropdown(visible: boolean) {
+  if (visible) refreshBuOptions()
+}
 </script>
 
 <style scoped>

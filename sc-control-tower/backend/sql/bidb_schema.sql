@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS bidb.category_summary (
   sale_mix_pct  DECIMAL(6,4)  DEFAULT NULL COMMENT 'Sale Mix %（该品牌该品类占全年销售占比）',
   fc_buy_plan   DECIMAL(18,2) DEFAULT 0 COMMENT 'FC Buy Plan',
   cost_rate     DECIMAL(6,4)  DEFAULT 0.3240 COMMENT '成本率',
+  new_ratio     DECIMAL(6,2)  NOT NULL DEFAULT 30.00 COMMENT '新品默认比例(%) 0-100，采购分解生成时引用',
   calc_batch_id VARCHAR(64)   DEFAULT NULL COMMENT '计算批次号',
   entid         VARCHAR(20)   DEFAULT NULL COMMENT '租户 ID',
   dbsplitcode   VARCHAR(20)   DEFAULT NULL COMMENT '分库分表编码',
@@ -154,6 +155,7 @@ CREATE TABLE IF NOT EXISTS bidb.category_summary (
 -- ALTER TABLE bidb.category_summary ADD UNIQUE KEY uk_cat_fy_brand_code (fiscal_year, brand_name, category_code);
 -- ALTER TABLE bidb.category_summary ADD KEY idx_cs_bu (fiscal_year, bu_code);
 -- ALTER TABLE bidb.category_summary ADD KEY idx_cs_brand (fiscal_year, brand_name);
+-- ALTER TABLE bidb.category_summary ADD COLUMN new_ratio DECIMAL(6,2) NOT NULL DEFAULT 30.00 COMMENT '新品默认比例(%) 0-100，采购分解生成时引用' AFTER cost_rate;
 
 
 -- ------------------------------------------------------------

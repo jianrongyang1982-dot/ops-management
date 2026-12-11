@@ -439,7 +439,7 @@ def sync_single_row(id: int) -> Dict[str, Any]:
 
 
 def sync_all_for_product() -> Dict[str, Any]:
-    """定时物流同步：只处理商品(cargotype=0)且未完成(flag<>100)的记录"""
+    """定时物流同步：只处理商品(cargotype=1)且未完成(flag<>100)的记录"""
     from app.services.inventory.container_service import get_all_for_logistics_sync
 
     rows = get_all_for_logistics_sync()

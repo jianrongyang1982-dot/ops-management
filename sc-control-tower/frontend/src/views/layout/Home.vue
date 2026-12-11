@@ -262,6 +262,7 @@ import { menuIcon } from '../../utils/menuIcons'
 import { HOME_PATH, resolveView, viewParams } from '../../utils/views'
 import api from '../../api'
 import { setLocale, currentLocale } from '../../i18n'
+import { MENU_ITEM_AR, MENU_GROUP_AR } from '../../i18n/menuAr'
 import { useAppStore } from '../../stores/app'
 import { useUserStore } from '../../stores/user'
 
@@ -385,8 +386,14 @@ const langLabel = computed(() => {
   if (appStore.lang === 'ar') return 'العربية'
   return 'English'
 })
-function menuName(m) { return appStore.lang === 'zhCN' ? m.name : (m.name_en || m.name) }
-function groupName(g) { return appStore.lang === 'zhCN' ? g.name : (g.name_en || g.name) }
+function menuName(m: any) {
+  if (appStore.lang === 'ar') return MENU_ITEM_AR[m.code] || m.name_en || m.name
+  return appStore.lang === 'zhCN' ? m.name : (m.name_en || m.name)
+}
+function groupName(g: any) {
+  if (appStore.lang === 'ar') return MENU_GROUP_AR[g.code] || g.name_en || g.name
+  return appStore.lang === 'zhCN' ? g.name : (g.name_en || g.name)
+}
 
 /**
  * 只有 1 个菜单的分组，侧边/双列布局默认会被「拉平」成一级菜单项以省一层展开。
@@ -536,6 +543,14 @@ watch(activePath, (path) => {
   if (!tags.value.some((tag) => tag.path === path)) tags.value.push({ path, fixed: false })
   syncGroupByRoute()
   rememberPath(path)
+})
+
+/**
+ * 页面内部跳转：业务页（如采购目标分解的「分配」）可通过 appStore.setActivePath()
+ * 直接切到另一个菜单，这里把 store 的变化同步到本地 activePath。
+ */
+watch(() => appStore.activePath, (path) => {
+  if (path && path !== activePath.value) goPage(path)
 })
 
 function openTag(path) {

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Dict, List, Optional, Any, Tuple
 
 from app.core.database import fetch_all, fetch_one, execute, pool
+from app.core.ports import port_display_name
 
 logger = logging.getLogger(__name__)
 
@@ -69,13 +70,15 @@ DELAY_SQL = (
 
 
 def _row_to_dict(row: Dict[str, Any]) -> Dict[str, Any]:
-    """序列化日期为字符串"""
+    """序列化日期为字符串；pol 附带英文城市名 pol_name 供页面展示"""
     if not row:
         return row
     out = dict(row)
     for k, v in list(out.items()):
         if isinstance(v, (datetime, date)):
             out[k] = v.strftime("%Y-%m-%d %H:%M:%S" if isinstance(v, datetime) else "%Y-%m-%d")
+    if out.get("pol"):
+        out["pol_name"] = port_display_name(out["pol"])
     return out
 
 
@@ -90,14 +93,30 @@ def compute_period(load_date, eta) -> Optional[int]:
     return None
 
 
+def find_duplicate(brand: str, bl: Optional[str], container_no: str, exclude_id: int = 0) -> Optional[Dict[str, Any]]:
+    """按 brand + bl + container_no 查找已存在记录（返回 id 与 cargotype）"""
+    sql = (
+        f"SELECT id, cargotype FROM {TABLE} WHERE brand=%s AND container_no=%s "
+        "AND ((bl=%s) OR (bl IS NULL AND %s IS NULL)) AND id<>%s "
+        "ORDER BY id LIMIT 1"
+    )
+    return fetch_one(sql, (brand, container_no, bl, bl, exclude_id))
+
+
 def exists_duplicate(brand: str, bl: Optional[str], container_no: str, exclude_id: int = 0) -> bool:
     """去重：brand + bl + container_no"""
-    sql = (
-        f"SELECT id FROM {TABLE} WHERE brand=%s AND container_no=%s "
-        "AND ((bl=%s) OR (bl IS NULL AND %s IS NULL)) AND id<>%s LIMIT 1"
-    )
-    row = fetch_one(sql, (brand, container_no, bl, bl, exclude_id))
-    return row is not None
+    return find_duplicate(brand, bl, container_no, exclude_id) is not None
+
+
+def update_cargotype_only(id: int, cargotype: int) -> bool:
+    """重复导入时只覆盖 cargotype，不改动其它业务字段与审计字段"""
+    if not has_col("cargotype"):
+        return False
+    return execute(
+        f"UPDATE {TABLE} SET cargotype=%s WHERE id=%s AND "
+        "(cargotype<>%s OR cargotype IS NULL)",
+        (cargotype, id, cargotype),
+    ) > 0
 
 
 def build_insert(data: Dict[str, Any], creator: str) -> Tuple[str, tuple]:
@@ -124,10 +143,13 @@ def build_insert(data: Dict[str, Any], creator: str) -> Tuple[str, tuple]:
     return sql, tuple(params)
 
 
-def build_update(data: Dict[str, Any], id: int) -> Tuple[str, tuple]:
+def build_update(data: Dict[str, Any], id: int, modifier: str = "") -> Tuple[str, tuple]:
     sets = []
     params = []
     for key, col in FIELD_MAP.items():
+        # 序号由系统维护（新增自动累加），编辑时不允许改
+        if key == "sn":
+            continue
         if key in data and data[key] is not None and has_col(col):
             sets.append(f"{col}=%s")
             params.append(data[key])
@@ -135,13 +157,32 @@ def build_update(data: Dict[str, Any], id: int) -> Tuple[str, tuple]:
     if period is not None and has_col("period"):
         sets.append("period=%s")
         params.append(period)
+    # 人工编辑同样更新审计字段；自动同步由 freightower_service.writeback 负责
+    if has_col("modifier"):
+        sets.append("modifier=%s")
+        params.append(modifier or "auto")
+    if has_col("modifytime"):
+        sets.append("modifytime=%s")
+        params.append(datetime.now())
     if not sets:
         return "", ()
     params.append(id)
     return f"UPDATE {TABLE} SET {', '.join(sets)} WHERE id=%s", tuple(params)
 
 
+def next_sn() -> int:
+    """新增时自动累加序号：当前最大值 + 1（表里没有 sn 字段时返回 0）"""
+    if not has_col("sn"):
+        return 0
+    row = fetch_one(f"SELECT COALESCE(MAX(sn), 0) AS max_sn FROM {TABLE}")
+    return int((row or {}).get("max_sn") or 0) + 1
+
+
 def create_container(data: Dict[str, Any], creator: str) -> Dict[str, Any]:
+    """新增记录：未传 sn 时自动取 MAX(sn)+1，前端无需填写序号"""
+    data = dict(data)
+    if has_col("sn") and not data.get("sn"):
+        data["sn"] = next_sn()
     sql, params = build_insert(data, creator)
     with pool.transaction() as conn:
         with conn.cursor() as cur:
@@ -153,8 +194,8 @@ def create_container(data: Dict[str, Any], creator: str) -> Dict[str, Any]:
     return _row_to_dict(row)
 
 
-def update_container(data: Dict[str, Any], id: int) -> Optional[Dict[str, Any]]:
-    sql, params = build_update(data, id)
+def update_container(data: Dict[str, Any], id: int, modifier: str = "") -> Optional[Dict[str, Any]]:
+    sql, params = build_update(data, id, modifier)
     if not sql:
         return fetch_one(f"SELECT * FROM {TABLE} WHERE id=%s", (id,))
     execute(sql, params)
@@ -198,6 +239,10 @@ def query_containers(
             where.append(f"{key} LIKE %s")
             params.append(f"%{val}%")
 
+    # 导入人（creator，存 usercode）：支持模糊查询
+    if filters.get("creator") and str(filters["creator"]).strip():
+        where.append("creator LIKE %s")
+        params.append(f"%{str(filters['creator']).strip()}%")
     if filters.get("pol"):
         where.append("pol LIKE %s")
         params.append(f"%{filters['pol']}%")
@@ -256,27 +301,35 @@ def query_containers(
     return total, [_row_to_dict(r) for r in rows]
 
 
-# “全完成”口径与列表页状态一致：实际到港(acdate) 与 还柜(rcvedate) 都有值。
-# 只有全完成的记录才跳过定时 API 调用，其余（在途/已到港/待提柜/已还柜但无到港）都要继续同步。
-_NOT_DONE_SQL = "NOT (acdate IS NOT NULL AND rcvedate IS NOT NULL)"
+# 定时同步的「未完成」口径：
+# ① flag=100 表示还空箱后任务已收口，不再请求飞驼/物流（页面「重置」把 flag 改回 0 可恢复）；
+# ② 已到港(acdate)且已还柜(rcvedate)的记录，即使 flag 未置位也不必再查。
+_NOT_DONE_SQL = (
+    "((flag IS NULL OR flag<>100) "
+    "AND NOT (acdate IS NOT NULL AND rcvedate IS NOT NULL))"
+)
 
 
 def get_all_for_sync() -> List[Dict[str, Any]]:
-    """获取飞驼待同步数据：只排除全完成记录，同一提单由 sync_all 合并为一次调用"""
+    """获取飞驼待同步数据：跳过 flag=100 与已到港+还柜的记录
+
+    提单号与柜号有一个就能查（提单号优先，缺失时按「柜号+船公司+起运港」兜底），
+    所以这里把 ship_co / pol 一并带出来；同一提单由 sync_all 合并为一次调用。
+    """
     return fetch_all(
-        f"SELECT id, brand, bl, container_no FROM {TABLE} "
+        f"SELECT id, brand, bl, container_no, ship_co, pol FROM {TABLE} "
         f"WHERE {_NOT_DONE_SQL} "
-        "AND bl IS NOT NULL AND bl<>'' "
+        "AND ((bl IS NOT NULL AND bl<>'') OR (container_no IS NOT NULL AND container_no<>'')) "
         "ORDER BY bl, id"
     )
 
 
 def get_all_for_logistics_sync() -> List[Dict[str, Any]]:
-    """获取物流待同步数据：只排除全完成记录；cargotype 为 NULL 的历史数据按商品处理"""
+    """获取物流待同步数据：跳过 flag=100 与已到港+还柜的记录；cargotype=1 为商品，NULL 的历史数据按商品处理"""
     return fetch_all(
         f"SELECT id, brand, container_no FROM {TABLE} "
         f"WHERE {_NOT_DONE_SQL} "
-        "AND (cargotype=0 OR cargotype IS NULL) "
+        "AND (cargotype=1 OR cargotype IS NULL) "
         "AND container_no IS NOT NULL AND container_no<>'' "
         "ORDER BY id"
     )

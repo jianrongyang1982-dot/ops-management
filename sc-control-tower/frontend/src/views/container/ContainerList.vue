@@ -1,28 +1,63 @@
 <template>
   <div class="list-page">
     <div class="list-page-card">
-      <!-- 工具栏 -->
-      <div class="toolbar">
-        <el-select v-model="filters.brand" :placeholder="t('container.brand')" clearable filterable>
-          <el-option v-for="d in dict.brands" :key="d.value" :label="d.label" :value="d.value" />
-        </el-select>
-        <el-select v-model="filters.forwarder" :placeholder="t('container.forwarder')" clearable filterable>
-          <el-option v-for="d in dict.forwarders" :key="d.value" :label="d.label" :value="d.value" />
-        </el-select>
-        <el-select v-model="filters.ship_co" :placeholder="t('container.shipCo')" clearable filterable>
-          <el-option v-for="d in dict.shipCompanies" :key="d.value" :label="d.label" :value="d.value" />
-        </el-select>
-        <el-input v-model="filters.bl" :placeholder="t('container.bl')" clearable />
-        <el-input v-model="filters.container_no" :placeholder="t('container.containerNo')" clearable />
-        <el-select v-model="filters.status" :placeholder="t('container.status')" clearable style="width:130px">
-          <el-option v-for="s in statusOptions" :key="s.value" :label="t(s.labelKey)" :value="s.value" />
-        </el-select>
-        <el-select v-model="filters.delay" :placeholder="t('container.delayFilter')" clearable style="width:130px">
-          <el-option :label="t('container.delayOnly')" value="yes" />
-          <el-option :label="t('container.delayNormal')" value="no" />
-        </el-select>
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
-        <el-button @click="resetFilters"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
+      <!-- 查询条件：两行网格（第一行 6 项，第二行 3 项 + 按钮），避免全部挤在一行 -->
+      <div class="container-filter">
+        <div class="filter-grid">
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.brand') }}</span>
+            <el-select v-model="filters.brand" clearable filterable :placeholder="t('common.pleaseSelect')">
+              <el-option v-for="d in dict.brands" :key="d.value" :label="d.label" :value="d.value" />
+            </el-select>
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.forwarder') }}</span>
+            <el-select v-model="filters.forwarder" clearable filterable :placeholder="t('common.pleaseSelect')">
+              <el-option v-for="d in dict.forwarders" :key="d.value" :label="d.label" :value="d.value" />
+            </el-select>
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.shipCo') }}</span>
+            <el-select v-model="filters.ship_co" clearable filterable :placeholder="t('common.pleaseSelect')">
+              <el-option v-for="d in dict.shipCompanies" :key="d.value" :label="d.label" :value="d.value" />
+            </el-select>
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.cargoTypeFilter') }}</span>
+            <el-select v-model="filters.cargotype" clearable :placeholder="t('common.pleaseSelect')">
+              <el-option v-for="d in dict.cargotypes" :key="d.value" :label="d.label" :value="d.value" />
+            </el-select>
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.bl') }}</span>
+            <el-input v-model="filters.bl" :placeholder="t('container.bl')" clearable />
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.containerNo') }}</span>
+            <el-input v-model="filters.container_no" :placeholder="t('container.containerNo')" clearable />
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.creator') }}</span>
+            <el-input v-model="filters.creator" :placeholder="t('container.creatorFilter')" clearable />
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.status') }}</span>
+            <el-select v-model="filters.status" clearable :placeholder="t('common.pleaseSelect')">
+              <el-option v-for="s in statusOptions" :key="s.value" :label="t(s.labelKey)" :value="s.value" />
+            </el-select>
+          </div>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.delayFilter') }}</span>
+            <el-select v-model="filters.delay" clearable :placeholder="t('common.pleaseSelect')">
+              <el-option :label="t('container.delayOnly')" value="yes" />
+              <el-option :label="t('container.delayNormal')" value="no" />
+            </el-select>
+          </div>
+          <div class="filter-actions">
+            <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+            <el-button @click="resetFilters"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
+          </div>
+        </div>
       </div>
       <div class="toolbar">
         <el-button type="success" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('container.create') }}</el-button>
@@ -53,7 +88,13 @@
           <el-radio-button value="table"><el-icon><List /></el-icon> {{ t('common.tableView') }}</el-radio-button>
           <el-radio-button value="card"><el-icon><Grid /></el-icon> {{ t('common.cardView') }}</el-radio-button>
         </el-radio-group>
-        <span style="margin-left:auto;color:#909399;font-size:13px">{{ t('common.total', { n: total }) }}</span>
+        <!-- 右侧：自动同步状态 + 总数 -->
+        <span class="toolbar-right">
+          <span v-if="syncStatus" class="auto-sync-hint" :title="t('container.autoSyncTip')">
+            {{ t('container.autoSyncHint', { m: syncStatus.interval_minutes, next: fmtNext(syncStatus.next_freightower) }) }}
+          </span>
+          <span>{{ t('common.total', { n: total }) }}</span>
+        </span>
       </div>
 
       <!-- 数据表格（列由 columns 动态渲染，支持显隐与排序） -->
@@ -78,6 +119,9 @@
               </template>
               <template v-else-if="col.slot === 'days'" #default="{row}">
                 {{ dayText(row[col.prop]) }}
+              </template>
+              <template v-else-if="col.slot === 'datetime'" #default="{row}">
+                {{ fmtDateTime(row[col.prop]) || '—' }}
               </template>
               <template v-else-if="col.slot === 'operation'" #default="{row}">
                 <el-button link type="success" size="small" :loading="logisticsingId === row.id" @click="syncLogistics(row)">{{ t('container.logisticsAction') }}</el-button>
@@ -111,8 +155,11 @@
                 <span class="head-goods" :class="goodsTypeClass(row.cargotype)" :title="t('container.goodsType')">
                   <el-icon><component :is="goodsTypeIcon(row.cargotype)" /></el-icon>{{ goodsTypeText(row.cargotype) }}
                 </span>
-                <span class="head-duration" :title="t('container.acceptDuration')">{{ t('container.acceptDuration') }} <b>{{ acceptDuration(row) }}</b></span>
-                <span class="head-duration" :title="t('container.shelfDuration')">{{ t('container.shelfDuration') }} <b>{{ shelfDuration(row) }}</b></span>
+                <!-- 验收时长/上架时长只对商品有意义，非商品不显示 -->
+                <template v-if="showLogistics(row)">
+                  <span class="head-duration" :title="t('container.acceptDuration')">{{ t('container.acceptDuration') }} <b>{{ acceptDuration(row) }}</b></span>
+                  <span class="head-duration" :title="t('container.shelfDuration')">{{ t('container.shelfDuration') }} <b>{{ shelfDuration(row) }}</b></span>
+                </template>
               </div>
               <div class="card-head-right">
                 <el-tag :type="statusType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
@@ -133,8 +180,11 @@
               <div class="info-item"><span class="info-label">{{ t('container.containerNo') }}</span><span class="info-value">{{ row.container_no || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.warehouseBinNo') }}</span><span class="info-value">{{ row.warehousebinno || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.warehouse') }}</span><span class="info-value">{{ row.wh || '—' }}</span></div>
-              <div class="info-item"><span class="info-label">{{ t('container.shipName') }}</span><span class="info-value">{{ row.ship_name || '—' }}</span></div>
-              <div class="info-item"><span class="info-label">{{ t('container.pol') }}</span><span class="info-value">{{ row.pol || '—' }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.forwarder') }}</span><span class="info-value" :title="forwarderText(row.forwarder)">{{ forwarderText(row.forwarder) }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.shipCo') }}</span><span class="info-value" :title="shipCoText(row.ship_co)">{{ shipCoText(row.ship_co) }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.shipName') }}</span><span class="info-value" :title="row.ship_name">{{ row.ship_name || '—' }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.voyage') }}</span><span class="info-value" :title="row.voyage">{{ row.voyage || '—' }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.pol') }}</span><span class="info-value" :title="row.pol">{{ row.pol_name || row.pol || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.pod') }}</span><span class="info-value">{{ row.pod || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.eta') }}</span><span class="info-value">{{ fmtDateTime(row.eta) || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.acdate') }}</span><span class="info-value">{{ fmtDateTime(row.acdate) || '—' }}</span></div>
@@ -143,6 +193,13 @@
               <div class="info-item"><span class="info-label">{{ t('container.currentStatus') }}</span><span class="info-value" :title="currentStatusText(row)">{{ currentStatusText(row) || '—' }}</span></div>
               <div class="info-item info-remark"><span class="info-label">{{ t('container.remark') }}</span><span class="info-value" :title="row.remark">{{ row.remark || '—' }}</span></div>
             </div>
+            <!-- 审计信息：导入人员 / 导入时间 / 更新人员 / 更新时间 固定在同一行 -->
+            <div class="card-audit">
+              <div class="info-item"><span class="info-label">{{ t('container.creator') }}</span><span class="info-value">{{ row.creator || '—' }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.createtime') }}</span><span class="info-value">{{ fmtDateTime(row.createtime) || '—' }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.modifier') }}</span><span class="info-value">{{ row.modifier || '—' }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.modifytime') }}</span><span class="info-value">{{ fmtDateTime(row.modifytime) || '—' }}</span></div>
+            </div>
             <!-- 链路条：分两组（飞驼状态 + 物流状态），同一卡片 -->
             <div class="track-groups">
               <div class="track-group">
@@ -150,14 +207,15 @@
                 <div class="track-bar">
                   <div class="track-node" v-for="node in freightNodes(row)" :key="node.key"
                        :class="{ reached: !!node.date, estimated: node.estimated }"
-                       :title="node.date ? (node.estimated ? t('container.planned') : t('container.actual')) : ''">
+                       :title="node.date ? (node.estimated ? t('container.planned') : (node.forecast ? t('container.forecast') : t('container.actual'))) : ''">
                     <div class="track-date">{{ node.date || t('common.empty') }}</div>
                     <div class="track-line"><span class="track-dot"></span></div>
                     <div class="track-label">{{ t(node.labelKey) }}<span v-if="node.date && node.estimated" class="plan-mark">{{ t('container.plannedMark') }}</span></div>
                   </div>
                 </div>
               </div>
-              <div class="track-group logistic-group">
+              <!-- 物流状态：非商品(cargotype=0)不涉及验收/上架，整组不显示 -->
+              <div class="track-group logistic-group" v-if="showLogistics(row)">
                 <div class="track-group-title"><span class="track-group-badge logistic">{{ t('container.trackGroupLogistics') }}</span></div>
                 <div class="track-bar">
                   <div class="track-node" v-for="node in logisticsNodes(row)" :key="node.key" :class="{ reached: !!node.date }">
@@ -183,11 +241,16 @@
     <!-- 录入/编辑对话框 -->
     <el-dialog v-model="formVisible" :title="editingId ? t('container.editTitle') : t('container.createTitle')" width="760px" destroy-on-close>
       <el-form :model="form" :label-width="locale === 'enUS' ? '130px' : '100px'" size="default">
+        <!-- 序号由系统维护（新增自动累加、编辑不改），表单里不再显示 -->
         <el-row :gutter="16">
-          <el-col :span="12"><el-form-item :label="t('container.sn')"><el-input-number v-model="form.sn" :min="0" style="width:100%" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item :label="t('container.brand')" required>
             <el-select v-model="form.brand" filterable :placeholder="t('common.pleaseSelect')" style="width:100%">
               <el-option v-for="d in dict.brands" :key="d.value" :label="d.label" :value="d.value" />
+            </el-select>
+          </el-form-item></el-col>
+          <el-col :span="12"><el-form-item :label="t('container.cargoType')">
+            <el-select v-model="form.cargotype" clearable :placeholder="t('common.pleaseSelect')" style="width:100%">
+              <el-option v-for="d in dict.cargotypes" :key="d.value" :label="d.label" :value="d.value" />
             </el-select>
           </el-form-item></el-col>
         </el-row>
@@ -204,41 +267,36 @@
           </el-form-item></el-col>
         </el-row>
         <el-row :gutter="16">
-          <el-col :span="12"><el-form-item :label="t('container.cargoType')">
-            <el-select v-model="form.cargotype" clearable :placeholder="t('common.pleaseSelect')" style="width:100%">
-              <el-option v-for="d in dict.cargotypes" :key="d.value" :label="d.label" :value="d.value" />
-            </el-select>
-          </el-form-item></el-col>
           <el-col :span="12"><el-form-item :label="t('container.bl')"><el-input v-model="form.bl" :placeholder="t('container.bl')" /></el-form-item></el-col>
-        </el-row>
-        <el-row :gutter="16">
           <el-col :span="12"><el-form-item :label="t('container.shipCo')">
             <el-select v-model="form.ship_co" filterable clearable :placeholder="t('common.pleaseSelect')" style="width:100%">
               <el-option v-for="d in dict.shipCompanies" :key="d.value" :label="d.label" :value="d.value" />
             </el-select>
           </el-form-item></el-col>
+        </el-row>
+        <el-row :gutter="16">
           <el-col :span="12"><el-form-item :label="t('container.shipName')"><el-input v-model="form.ship_name" :placeholder="t('container.shipName')" /></el-form-item></el-col>
-        </el-row>
-        <el-row :gutter="16">
           <el-col :span="12"><el-form-item :label="t('container.containerNo')" required><el-input v-model="form.container_no" :placeholder="t('container.requiredField')" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item :label="t('container.warehouseBinNo')"><el-input v-model="form.warehousebinno" /></el-form-item></el-col>
         </el-row>
         <el-row :gutter="16">
+          <el-col :span="12"><el-form-item :label="t('container.warehouseBinNo')"><el-input v-model="form.warehousebinno" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item :label="t('container.pol')">
             <el-select v-model="form.pol" filterable clearable :placeholder="t('common.pleaseSelect')" style="width:100%">
               <el-option v-for="d in dict.pols" :key="d.value" :label="d.label" :value="d.value" />
             </el-select>
           </el-form-item></el-col>
+        </el-row>
+        <el-row :gutter="16">
           <el-col :span="12"><el-form-item :label="t('container.pod')">
             <el-select v-model="form.pod" filterable clearable :placeholder="t('common.pleaseSelect')" style="width:100%">
               <el-option v-for="d in dict.pods" :key="d.value" :label="d.label" :value="d.value" />
             </el-select>
           </el-form-item></el-col>
-        </el-row>
-        <el-row :gutter="16">
           <el-col :span="12"><el-form-item :label="t('container.loadDate')">
             <el-date-picker v-model="form.load_date" type="datetime" :placeholder="t('container.selectDate')" style="width:100%" value-format="YYYY-MM-DDTHH:mm:ss" />
           </el-form-item></el-col>
+        </el-row>
+        <el-row :gutter="16">
           <el-col :span="12"><el-form-item :label="t('container.etaField')">
             <el-date-picker v-model="form.eta" type="datetime" :placeholder="t('container.selectDate')" style="width:100%" value-format="YYYY-MM-DDTHH:mm:ss" />
           </el-form-item></el-col>
@@ -287,7 +345,7 @@ const DEFAULT_COLUMNS = [
   { key: 'bl', prop: 'bl', labelKey: 'container.bl', width: 150, visible: true, tooltip: true },
   { key: 'container_no', prop: 'container_no', labelKey: 'container.containerNo', width: 130, visible: true },
   { key: 'ship_name', prop: 'ship_name', labelKey: 'container.shipName', width: 130, visible: true, tooltip: true },
-  { key: 'pol', prop: 'pol', labelKey: 'container.pol', width: 90, visible: true },
+  { key: 'pol', prop: 'pol_name', labelKey: 'container.pol', width: 110, visible: true, tooltip: true },
   { key: 'pod', prop: 'pod', labelKey: 'container.pod', width: 90, visible: true },
   { key: 'eta', prop: 'eta', labelKey: 'container.eta', width: 110, visible: true },
   { key: 'acdate', prop: 'acdate', labelKey: 'container.acdate', width: 110, visible: true },
@@ -295,6 +353,11 @@ const DEFAULT_COLUMNS = [
   { key: 'actual_days', prop: 'actual_days', labelKey: 'container.actualDays', width: 90, visible: true, slot: 'days' },
   { key: 'status', prop: 'status', labelKey: 'container.status', width: 100, visible: true, slot: 'status' },
   { key: 'url', prop: 'url', labelKey: 'container.trackLink', width: 100, visible: true, slot: 'url' },
+  // 审计列：导入人员/导入时间默认隐藏（可在列设置开启），更新人员/更新时间默认展示
+  { key: 'creator', prop: 'creator', labelKey: 'container.creator', width: 110, visible: false },
+  { key: 'createtime', prop: 'createtime', labelKey: 'container.createtime', width: 150, visible: false, slot: 'datetime' },
+  { key: 'modifier', prop: 'modifier', labelKey: 'container.modifier', width: 110, visible: true },
+  { key: 'modifytime', prop: 'modifytime', labelKey: 'container.modifytime', width: 150, visible: true, slot: 'datetime' },
   { key: 'operation', labelKey: 'container.operation', width: 300, visible: true, fixed: 'right', slot: 'operation' },
 ]
 const COLUMNS_KEY = 'container_columns'
@@ -345,23 +408,34 @@ function fmtDateTime(v) {
   return String(v).replace('T', ' ').slice(0, 19)
 }
 
-// 商品/非商品：cargotype 0=商品，1=非商品
-function goodsTypeText(v) {
-  if (v === null || v === undefined || v === '') return '—'
-  const code = String(v)
-  if (code === '1') return t('container.nonProduct')
-  if (code === '0') return t('container.product')
-  return '—'
+// 商品/非商：cargotype 0=非商(非商品)、1=商品（与每周更新 Excel 的「商品/非商」列一致）
+// 空值按「商品」处理（历史数据未填时不显示 0/1，也不影响物流状态展示）
+function isNonProduct(v) {
+  return String(v) === '0'
 }
-// 商品用包裹图标(绿)、非商品用箱子图标(橙)，一眼区分
+function goodsTypeText(v) {
+  return isNonProduct(v) ? t('container.nonProduct') : t('container.product')
+}
+// 商品用包裹图标(绿)、非商用箱子图标(橙)，一眼区分
 function goodsTypeIcon(v) {
-  return String(v) === '1' ? Box : Goods
+  return isNonProduct(v) ? Box : Goods
 }
 function goodsTypeClass(v) {
-  if (String(v) === '1') return 'non-product'
-  if (String(v) === '0') return 'product'
-  return ''
+  return isNonProduct(v) ? 'non-product' : 'product'
 }
+// 非商品没有验收/上架流程，卡片不显示物流状态链路
+function showLogistics(row) {
+  return !isNonProduct(row.cargotype)
+}
+
+// 字典代码 -> 展示 label（中文名 + 英文代码，如「亦邦 (YB)」「达飞 (CMDU)」）
+function dictLabel(list, v) {
+  if (!v) return '—'
+  const hit = (list || []).find((d: any) => d.value === v)
+  return hit ? hit.label : v
+}
+function forwarderText(v) { return dictLabel(dict.forwarders, v) }
+function shipCoText(v) { return dictLabel(dict.shipCompanies, v) }
 
 // 天数展示：后端已按日期计算（计划到达/装船、提柜/装船），空值显示占位符
 function dayText(v) {
@@ -415,15 +489,18 @@ function currentStatusText(row) {
 
 // 飞驼链路六节点（第一组）
 // - isEsti=Y 的事件节点（提空柜/装船/提柜/还柜）显示为灰色计划节点
-// - 预计到达：只要有 plandate 即为亮色（正常），无值才灰
+// - 预计到达：只有**真正装船**之后才亮色；未装船（loaddate 为空或 LOBD 为计划）一律灰色；
+//   已实际到达(acdate)的记录始终亮色
 // - 实际到达：只有真实到达（acdate=delivery.ata）才亮色，否则灰色
 function freightNodes(row) {
   const esti = estiMap(row)
   const isPlan = code => String(esti[code] || '').toUpperCase() === 'Y'
+  // 真正装船 = 有装船日期且该节点不是计划；已到港也视为已过装船阶段
+  const shipped = (!!row.loaddate && !isPlan('LOBD')) || !!row.acdate
   return [
     { key: 'stsp', date: fmtDate(row.stspdate), labelKey: 'container.trackEmptyPickup', estimated: isPlan('STSP') },
     { key: 'load', date: fmtDate(row.loaddate), labelKey: 'container.trackLoaded', estimated: isPlan('LOBD') },
-    { key: 'plan', date: fmtDate(row.plandate), labelKey: 'container.trackEta', estimated: !row.plandate },
+    { key: 'plan', date: fmtDate(row.plandate), labelKey: 'container.trackEta', estimated: !row.plandate || !shipped, forecast: true },
     { key: 'actual', date: fmtDate(row.acdate), labelKey: 'container.trackAta', estimated: !row.acdate },
     { key: 'stcs', date: fmtDate(row.stcsdate), labelKey: 'container.trackPickup', estimated: isPlan('STCS') },
     { key: 'rcve', date: fmtDate(row.rcvedate), labelKey: 'container.trackReturn', estimated: isPlan('RCVE') },
@@ -446,7 +523,7 @@ const loading = ref(false)
 const rows = ref<any[]>([])
 const total = ref(0)
 const filters = reactive({
-  brand: '', forwarder: '', ship_co: '', bl: '', container_no: '', status: '', delay: '',
+  brand: '', forwarder: '', ship_co: '', cargotype: '', bl: '', container_no: '', status: '', delay: '', creator: '',
   page: 1, page_size: 20,
 })
 const dict = reactive({ brands: [], forwarders: [], shipCompanies: [], warehouses: [], pols: [], pods: [], cargotypes: [] })
@@ -534,6 +611,7 @@ async function resetFlag(row) {
 onMounted(() => {
   loadDict()
   loadData()
+  loadSyncStatus()
 })
 
 // 语言切换后重新加载字典（下拉 label 随语言变化）
@@ -547,7 +625,27 @@ async function loadDict() {
   ])
   dict.brands = common.brands
   dict.forwarders = f; dict.shipCompanies = s
-  dict.warehouses = w; dict.pols = pol; dict.pods = pod; dict.cargotypes = c
+  dict.warehouses = w; dict.pols = pol; dict.pods = pod
+  // 货物类型字典 value 转成数字（0/1），否则 el-select 匹配不到 label，会直接显示 0/1
+  dict.cargotypes = (c || []).map((d: any) => ({ value: Number(d.value), label: d.label }))
+}
+
+// 定时同步状态：显示「每 N 分钟 / 下次执行时间」，确认自动同步是否在跑
+const syncStatus = ref<any>(null)
+async function loadSyncStatus() {
+  try {
+    syncStatus.value = await api.get('/sync/status')
+  } catch (e) {
+    syncStatus.value = null
+  }
+}
+// 后端给的是带时区的 ISO 时间，转成浏览器本地时间显示（月-日 时:分）
+function fmtNext(v) {
+  if (!v) return '—'
+  const d = new Date(v)
+  if (isNaN(d.getTime())) return String(v)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 async function loadData() {
@@ -567,7 +665,7 @@ async function loadData() {
 
 function resetFilters() {
   Object.assign(filters, {
-    brand: '', forwarder: '', ship_co: '', bl: '', container_no: '', status: '', delay: '', page: 1,
+    brand: '', forwarder: '', ship_co: '', cargotype: '', bl: '', container_no: '', status: '', delay: '', creator: '', page: 1,
   })
   loadData()
 }
@@ -579,13 +677,16 @@ function statusType(s) {
 function openCreate() {
   editingId.value = null
   Object.keys(form).forEach(k => delete form[k])
-  Object.assign(form, { cargotype: null })
+  // 货物类型默认商品（可改）；序号由后端自动累加，表单不再录入
+  Object.assign(form, { cargotype: 1 })
   formVisible.value = true
 }
 
 function openEdit(row) {
   editingId.value = row.id
   Object.assign(form, row)
+  // 历史数据 cargotype 为空时按商品显示，允许修改
+  if (form.cargotype === null || form.cargotype === undefined || form.cargotype === '') form.cargotype = 1
   formVisible.value = true
 }
 
@@ -597,6 +698,9 @@ async function submitForm() {
     const payload = { ...form }
     delete payload.id; delete payload.brand_name; delete payload.status
     delete payload.delay_days; delete payload.is_delay; delete payload.createtime; delete payload.period
+    delete payload.creator; delete payload.modifier; delete payload.modifytime
+    // 序号由系统维护：新增自动累加、编辑不改，提交时不带 sn
+    delete payload.sn; delete payload.pol_name
     delete payload.stspdate; delete payload.loaddate; delete payload.plandate
     delete payload.acdate; delete payload.stcsdate; delete payload.rcvedate
     delete payload.plan_days; delete payload.actual_days
@@ -635,6 +739,7 @@ async function submitImport() {
     const res = await api.post('/containers/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     ElMessage.success(t('container.importResult', {
       imported: res.imported, skipped_duplicate: res.skipped_duplicate, skipped_invalid: res.skipped_invalid,
+      updated_cargotype: res.updated_cargotype ?? 0, sheets: res.sheets ?? 1,
     }))
     if (res.errors?.length) {
       ElMessageBox.alert(res.errors.slice(0, 20).join('\n'), t('container.importTip'), { type: 'warning' })

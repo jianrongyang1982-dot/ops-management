@@ -694,6 +694,48 @@ def brand_curve_batch_set(fiscal_year: str, items: List[Dict[str, Any]],
 
 
 
+def _category_new_ratio_ready() -> bool:
+    """判断 category_summary 是否已存在 new_ratio 列（缺列时保存/引用优雅降级，按 30% 兜底）。"""
+    try:
+        row = db.fetch_one(
+            "SELECT COUNT(*) AS n FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA='bidb' AND LOWER(TABLE_NAME)=LOWER('category_summary') "
+            "AND LOWER(COLUMN_NAME)=LOWER('new_ratio')"
+        )
+        return bool(row and int(row["n"]) > 0)
+    except Exception:
+        return False
+
+
+def category_new_ratio_map(fiscal_year: str, bu_code: str = None) -> Dict[str, float]:
+    """读取「品类」维护的新品默认比例（% 0–100）：{category_code: new_ratio}。
+    同一品类多品牌行时取最后一条（理论上品类内一致）；列未升级时返回空 dict。"""
+    if not _category_new_ratio_ready():
+        return {}
+    try:
+        where = "fiscal_year=%s"
+        params: list = [fiscal_year]
+        if bu_code:
+            where += " AND bu_code=%s"
+            params.append(bu_code)
+        rows = db.fetch_all(
+            f"SELECT category_code, new_ratio FROM {T_CATEGORY} WHERE {where}",
+            tuple(params),
+        )
+        out: Dict[str, float] = {}
+        for r in rows:
+            cc = str(r.get("category_code") or "").strip()
+            if not cc:
+                continue
+            try:
+                out[cc] = float(r.get("new_ratio"))
+            except (TypeError, ValueError):
+                continue
+        return out
+    except Exception:
+        return {}
+
+
 def category_upsert(payload: Dict[str, Any], user: str = DEFAULT_USER) -> Dict[str, Any]:
     fy = payload.get("fiscal_year")
     code = payload.get("category_code")
@@ -705,31 +747,52 @@ def category_upsert(payload: Dict[str, Any], user: str = DEFAULT_USER) -> Dict[s
     # Sales Retail / FC Buy Plan 不可手工输入：自动按 Planned Sales Total / Planned Sales Cost × Sale Mix%
     sales_retail = q2(planned_sales_total(fy) * mix)
     fc_buy_plan = q2(planned_sales_cost(fy) * mix)
-    values = (
+    # 新品默认比例（% 0–100）：缺省 30；列未升级时不写入
+    has_nr = _category_new_ratio_ready()
+    try:
+        new_ratio = float(payload.get("new_ratio")) if payload.get("new_ratio") not in (None, "") else 30.0
+    except (TypeError, ValueError):
+        new_ratio = 30.0
+    new_ratio = max(0.0, min(100.0, new_ratio))
+    base_values = [
         str(payload.get("bu_code") or "").strip() or None,
         str(payload.get("brandid") or "").strip() or None,
         brand or None,
         payload.get("category_name"), float(sales_retail),
-        float(mix), float(fc_buy_plan),
-        float(cost_rate), user,
-    )
+        float(mix), float(fc_buy_plan), float(cost_rate),
+    ]
     existing = db.fetch_one(
         f"SELECT id FROM {T_CATEGORY} WHERE fiscal_year=%s AND brand_name<=>%s AND category_code=%s",
         (fy, brand or None, code),
     )
     if existing:
+        set_parts = ["bu_code=%s", "brandid=%s", "brand_name=%s", "category_name=%s",
+                     "sales_retail=%s", "sale_mix_pct=%s", "fc_buy_plan=%s", "cost_rate=%s"]
+        params = list(base_values)
+        if has_nr:
+            set_parts.append("new_ratio=%s")
+            params.append(new_ratio)
+        set_parts.append("modifier=%s")
+        params.append(user)
+        params.append(existing["id"])
         db.execute(
-            f"UPDATE {T_CATEGORY} SET bu_code=%s, brandid=%s, brand_name=%s, category_name=%s, "
-            f"sales_retail=%s, sale_mix_pct=%s, fc_buy_plan=%s, cost_rate=%s, modifier=%s WHERE id=%s",
-            values + (existing["id"],),
+            f"UPDATE {T_CATEGORY} SET {', '.join(set_parts)} WHERE id=%s",
+            tuple(params),
         )
         row_id = existing["id"]
     else:
+        cols = ["fiscal_year", "bu_code", "brandid", "brand_name", "category_code",
+                "category_name", "sales_retail", "sale_mix_pct", "fc_buy_plan", "cost_rate"]
+        params = [fy] + list(base_values)
+        if has_nr:
+            cols.append("new_ratio")
+            params.append(new_ratio)
+        cols += ["creator", "modifier"]
+        params += [user, user]
+        placeholders = ",".join(["%s"] * len(params))
         row_id = db.execute(
-            f"INSERT INTO {T_CATEGORY} (fiscal_year, bu_code, brandid, brand_name, category_code, "
-            f"category_name, sales_retail, sale_mix_pct, fc_buy_plan, cost_rate, creator, modifier) "
-            f"VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (fy,) + values[:8] + (user, user),
+            f"INSERT INTO {T_CATEGORY} ({', '.join(cols)}) VALUES ({placeholders})",
+            tuple(params),
         )
     return row_out(db.fetch_one(f"SELECT * FROM {T_CATEGORY} WHERE id=%s", (row_id,)))
 
@@ -1422,18 +1485,40 @@ def brand_generate(fiscal_year: str = "FY2027", bu_code: Optional[str] = None,
 #     品类实时直读 mdmbasedb.category，不落地快照表
 # ---------------------------------------------------------------------------
 def category_options() -> List[Dict[str, Any]]:
-    """品类下拉：实时读 mdmbasedb.category 的 3 位业务品类（无需快照表）"""
+    """品类下拉：实时读 mdmbasedb.category 的 3 位业务品类（无需快照表）
+
+    主数据表里同一个 categoryid 可能存在多条重复记录（历史数据/多批次导入），
+    直接用会让人页面出现「200 Shoes 鞋子」两行。这里按业务键去重：
+    SQL 用 MIN(id) 只取每个 categoryid 的首条（与 master_data/category.py、
+    report/common.py 的写法一致），Python 再按 categoryid 兜底去重。
+    """
     rows = db.fetch_all(
         "SELECT categoryid, categoryname, note FROM mdmbasedb.category "
-        "WHERE dbsplitcode='1' AND LENGTH(categoryid)=3 ORDER BY categoryid"
+        "WHERE dbsplitcode='1' AND LENGTH(categoryid)=3 AND `id` IN "
+        "(SELECT MIN(`id`) FROM mdmbasedb.category WHERE dbsplitcode='1' GROUP BY categoryid) "
+        "ORDER BY categoryid"
     )
-    out = []
+    merged: Dict[str, Dict[str, Any]] = {}
     for r in rows:
         cid = str(r.get("categoryid") or "").strip()
         if not cid:
             continue
         cname = str(r.get("categoryname") or "").strip()
         note = str(r.get("note") or "").strip()
+        cur = merged.get(cid)
+        if cur is None:
+            merged[cid] = {"categoryid": cid, "categoryname": cname, "note": note}
+        else:
+            # 重复行里名称为空的，用后面有值的补齐
+            if not cur["categoryname"] and cname:
+                cur["categoryname"] = cname
+            if not cur["note"] and note:
+                cur["note"] = note
+
+    out = []
+    for cid, item in merged.items():
+        cname = item["categoryname"]
+        note = item["note"]
         out.append({
             "categoryid": cid,
             "categoryname": cname,

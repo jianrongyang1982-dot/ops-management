@@ -47,7 +47,7 @@
 
 | 事项 | 结论 |
 |---|---|
-| 实际配置 | 使用项目方 MinIO：endpoint `http://150.109.65.169:9000`；`default-bucket=xc-attach`，`public-bucket=xc-public` |
+| 实际配置 | 使用项目方 MinIO：endpoint `http://scct.westlakeerp.com:9000`；`default-bucket=xc-attach`，`public-bucket=xc-public` |
 | 私有桶 | `xc-attach` 保存工单照片、运输凭证、保单、维修凭证、导入 Excel 等业务附件；禁止匿名读，预览走后端业务鉴权 + 10 分钟预签名 URL |
 | 公共桶 | `xc-public` 仅存非敏感公共静态资源；本两模块业务附件不得写入公共桶 |
 | 安全提醒 | 当前 endpoint 为公网 HTTP，内测需 App 明文流量例外；正式版应切 HTTPS。当前 AK / SK 为默认 `minioadmin`，生产必须替换 |
@@ -524,7 +524,7 @@ pnpm build:app     # 生成 App 打包资源
 - App 端仍建议 hash 路由，避免后续补 H5 时返工；
 - 图片预览先调 `GET /api/file/preview?key=...`（后端做业务鉴权），拿 10 分钟预签名 URL 后直接放入 `<image src>`；不再用 `arraybuffer` / base64 绕行；
 - 当前后端默认私有桶为 `xc-attach`，公共桶 `xc-public` 不存本两模块业务附件；预签名 URL 默认只从 `xc-attach` 生成；
-- 当前 MinIO endpoint 是公网 HTTP（`http://150.109.65.169:9000`），内测阶段需要 Android 明文流量例外；正式版必须切到 HTTPS 域名 / 证书，避免照片与凭证明文传输；
+- 当前 MinIO endpoint 是公网 HTTP（`http://scct.westlakeerp.com:9000`），内测阶段需要 Android 明文流量例外；正式版必须切到 HTTPS 域名 / 证书，避免照片与凭证明文传输；
 - 真机验证定位与相机在安装包上完成，不依赖浏览器安全上下文；
 - apk / ipa 与签名证书不提交 Git，按发布资产管理。
 
