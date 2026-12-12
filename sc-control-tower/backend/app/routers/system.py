@@ -9,9 +9,22 @@ from app.core.auth import get_current_user, stage1_hash
 from app.core.config import settings
 from app.schemas import MessageOut
 from app.services.system import system_service as svc
+from app.services.system import personnel_service as personnel_svc
+from app.services.system import menu_service as menu_svc
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/system", tags=["系统管理"])
+
+
+def _require_admin(current_user: dict) -> None:
+    """仅管理员可访问（未分配角色 = 全量权限，视为管理员）。"""
+    uc = (current_user.get("usercode") or "").strip()
+    roles = menu_svc.user_role_codes(uc)
+    if not roles:
+        return
+    admins = [r["role_code"] for r in menu_svc.roles() if r["is_admin"]]
+    if not any(r in admins for r in roles):
+        raise HTTPException(status_code=403, detail="只有管理员可以访问人员查询")
 
 
 class KickIn(BaseModel):
@@ -95,3 +108,40 @@ def api_change_password(payload: ChangePasswordIn, current_user: dict = Depends(
         raise HTTPException(status_code=500, detail=str(exc))
 
     return MessageOut(message="密码已修改，请使用新密码重新登录")
+
+
+# ---------------------------------------------------------------------------
+# 人员查询（系统管理 → 人员查询，仅管理员）
+# ---------------------------------------------------------------------------
+
+class ResetPasswordIn(BaseModel):
+    usercode: str = Field(..., min_length=1, description="要重置密码的员工账号")
+
+
+@router.get("/personnel")
+def api_personnel(
+    keyword: str = "",
+    accounttype: Optional[int] = None,
+    status: Optional[int] = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=500),
+    current_user: dict = Depends(get_current_user),
+):
+    """人员列表：账号 / 姓名 / 账号类型 / 状态过滤，按账号分页。"""
+    _require_admin(current_user)
+    return personnel_svc.list_personnel(keyword, accounttype, status, page, page_size)
+
+
+@router.post("/personnel/reset-password")
+def api_personnel_reset_password(
+    payload: ResetPasswordIn,
+    current_user: dict = Depends(get_current_user),
+):
+    """重置指定账号密码为统一初始密码（写入 ucsdb.account），仅管理员。"""
+    _require_admin(current_user)
+    try:
+        return personnel_svc.reset_password(payload.usercode, current_user.get("usercode", ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
