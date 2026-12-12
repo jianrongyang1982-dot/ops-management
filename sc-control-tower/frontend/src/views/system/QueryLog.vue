@@ -30,6 +30,7 @@
         </el-form-item>
       </el-form>
       <div class="search-card-actions">
+        <el-button :loading="exporting" @click="onExport"><el-icon><Download /></el-icon> {{ L.export }}</el-button>
         <el-button @click="onReset"><el-icon><RefreshRight /></el-icon> {{ L.reset }}</el-button>
         <el-button type="primary" :loading="loading" @click="onSearch"><el-icon><Search /></el-icon> {{ L.query }}</el-button>
       </div>
@@ -153,8 +154,9 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { Search, RefreshRight, Refresh, InfoFilled } from '@element-plus/icons-vue'
+import { Search, RefreshRight, Refresh, Download, InfoFilled } from '@element-plus/icons-vue'
 import api from '../../api'
+import { downloadCsv, collectAllPages, stamp } from '../../utils/export'
 
 const props = defineProps<{ type: 'ocean' | 'air' }>()
 const { locale } = useI18n()
@@ -174,6 +176,7 @@ const ZH = {
   to: '至', from: '开始', end: '结束', events: '个节点',
   byBill: '按提单号', byContainer: '按集装箱号', byAir: '按运单号',
   loadFail: '查询日志加载失败',
+  export: '导出', exporting: '正在导出…', exportFailed: '导出失败',
 }
 
 const EN: typeof ZH = {
@@ -190,6 +193,7 @@ const EN: typeof ZH = {
   to: 'to', from: 'From', end: 'To', events: 'events',
   byBill: 'By B/L', byContainer: 'By Container', byAir: 'By AWB',
   loadFail: 'Failed to load query logs',
+  export: 'Export', exporting: 'Exporting…', exportFailed: 'Export failed',
 }
 
 const base = computed(() => (locale.value === 'zhCN' ? ZH : EN))
@@ -203,11 +207,13 @@ const pageSize = ref(20)
 const total = ref(0)
 const rows = ref<any[]>([])
 const loading = ref(false)
+const exporting = ref(false)
 
 const endpoint = computed(() => (isOcean.value ? '/containers/query-logs' : '/containers/air-query-logs'))
 
-function params() {
-  const p: any = { page: page.value, page_size: pageSize.value }
+/** 查询条件（不含分页），查询与导出共用 */
+function baseParams() {
+  const p: any = {}
   if (q.operator) p.operator = q.operator
   if (q.result) p.success = q.result
   if (isOcean.value) {
@@ -219,6 +225,10 @@ function params() {
   if (dateRange.value?.[0]) p.date_from = dateRange.value[0]
   if (dateRange.value?.[1]) p.date_to = dateRange.value[1]
   return p
+}
+
+function params() {
+  return { ...baseParams(), page: page.value, page_size: pageSize.value }
 }
 
 function indexMethod(i: number) {
@@ -259,6 +269,63 @@ function onSizeChange() { page.value = 1; loadData() }
 function pretty(v: any) {
   if (v === null || v === undefined || v === '') return '—'
   try { return JSON.stringify(v, null, 2) } catch { return String(v) }
+}
+
+/** 结果摘要（导出用）：与表格列展示口径一致 */
+function summaryText(row: any): string {
+  const rj = row.result_json
+  if (!rj) return ''
+  if (isOcean.value) {
+    if (!rj.pol) return ''
+    const from = rj.pol.name || rj.pol.code || ''
+    const to = rj.pod ? (rj.pod.name || rj.pod.code || '') : '—'
+    const parts = [`${from} → ${to}`]
+    if (rj.voyage) parts.push(rj.voyage)
+    if (Array.isArray(rj.containers) && rj.containers.length) parts.push(rj.containers.join(', '))
+    return parts.join(' · ')
+  }
+  if (!rj.businessNumber) return ''
+  const parts = [`${rj.origin || '—'} → ${rj.destination || '—'}`]
+  if (rj.carrier && rj.carrier.name) parts.push(rj.carrier.name)
+  if (rj.eventCount != null) parts.push(`${rj.eventCount} ${L.value.events}`)
+  return parts.join(' · ')
+}
+
+async function onExport() {
+  exporting.value = true
+  ElMessage({ type: 'info', message: L.value.exporting, duration: 2500 })
+  try {
+    const all = await collectAllPages<any>(async (p, ps) => {
+      const res: any = await api.get(endpoint.value, { params: { ...baseParams(), page: p, page_size: ps } })
+      return { items: res?.items || [], total: res?.total || 0 }
+    }, 200)
+    let header: string[]
+    let data: any[][]
+    if (isOcean.value) {
+      header = [L.value.queryTime, L.value.queryUser, L.value.operator, L.value.bl, L.value.containerNo,
+        L.value.pol, L.value.shipCo, L.value.queryMethod, L.value.resultSummary, 'IP', L.value.message]
+      data = all.map((row) => [
+        row.created_time, row.operator_name || row.operator || '', row.operator || '',
+        row.bl || '', row.container_no || '', row.pol || '', row.ship_co || '',
+        (row.success ? L.value.found : L.value.notFound) + ' / ' + modeText(row.mode),
+        summaryText(row), row.ip || '', row.message || '',
+      ])
+    } else {
+      header = [L.value.queryTime, L.value.queryUser, L.value.operator, L.value.businessNumber,
+        L.value.queryMethod, L.value.resultSummary, 'IP', L.value.message]
+      data = all.map((row) => [
+        row.created_time, row.operator_name || row.operator || '', row.operator || '',
+        row.business_number || '',
+        (row.success ? L.value.found : L.value.notFound) + ' / ' + modeText(row.mode),
+        summaryText(row), row.ip || '', row.message || '',
+      ])
+    }
+    downloadCsv(`${isOcean.value ? 'ocean_query_log' : 'air_query_log'}_${stamp()}.csv`, header, data)
+  } catch (e: any) {
+    ElMessage.error((L.value.exportFailed || '') + (e?.message || ''))
+  } finally {
+    exporting.value = false
+  }
 }
 
 onMounted(loadData)

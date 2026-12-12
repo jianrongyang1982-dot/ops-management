@@ -28,6 +28,7 @@
         </el-form-item>
       </el-form>
       <div class="search-card-actions">
+        <el-button :loading="exporting" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('syslog.export') }}</el-button>
         <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('common.reset') }}</el-button>
         <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
       </div>
@@ -35,11 +36,7 @@
 
     <div class="table-card">
       <div class="table-toolbar">
-        <div class="table-toolbar-left">
-          <el-button @click="saveCondition"><el-icon><Select /></el-icon> {{ t('syslog.saveCondition') }}</el-button>
-          <el-button @click="loadCondition"><el-icon><FolderOpened /></el-icon> {{ t('syslog.loadCondition') }}</el-button>
-          <el-button @click="exportCsv"><el-icon><Download /></el-icon> {{ t('syslog.export') }}</el-button>
-        </div>
+        <div class="table-toolbar-left"></div>
         <div class="table-toolbar-right">
           <el-tooltip :content="t('common.search')" placement="top">
             <span class="table-toolbar-icon" @click="focusSearch"><el-icon><Search /></el-icon></span>
@@ -88,11 +85,11 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { Search, RefreshRight, Refresh, Select, FolderOpened, Download, InfoFilled } from '@element-plus/icons-vue'
+import { Search, RefreshRight, Refresh, Download, InfoFilled } from '@element-plus/icons-vue'
 import api from '../../api'
+import { downloadCsv, collectAllPages, stamp } from '../../utils/export'
 
 const { t } = useI18n()
-const COND_KEY = 'ops_sys_log_condition'
 interface Query { usercode: string; username: string; success: number | null }
 interface LogRow {
   seq: number; usercode: string; username: string; terminal: string; product: string;
@@ -105,6 +102,7 @@ const pageSize = ref(50)
 const total = ref(0)
 const rows = ref<LogRow[]>([])
 const loading = ref(false)
+const exporting = ref(false)
 
 /** 查询日期快捷范围：今天 / 昨天 / 近一周 / 近一个月 / 近3个月（统一 YYYY-MM-DD，零点对齐） */
 function daysAgo(n: number) {
@@ -121,16 +119,19 @@ const dateShortcuts = computed(() => [
   { text: t('syslog.last90'), value: () => [daysAgo(89), daysAgo(0)] as [Date, Date] },
 ])
 
-function params() {
+/** 查询条件（不含分页），供查询与导出复用 */
+function baseParams() {
   return {
     usercode: q.value.usercode || undefined,
     username: q.value.username || undefined,
     success: q.value.success,
     date_from: dateRange.value?.[0] || '',
     date_to: dateRange.value?.[1] || '',
-    page: page.value,
-    page_size: pageSize.value,
   }
+}
+
+function params() {
+  return { ...baseParams(), page: page.value, page_size: pageSize.value }
 }
 
 async function loadData() {
@@ -151,36 +152,28 @@ function reset() {
 function focusSearch() {
   document.querySelector<HTMLInputElement>('.search-card input')?.focus()
 }
-function saveCondition() {
-  localStorage.setItem(COND_KEY, JSON.stringify({ q: q.value, dateRange: dateRange.value }))
-  ElMessage.success(t('syslog.conditionSaved'))
-}
-function loadCondition() {
-  const raw = localStorage.getItem(COND_KEY)
-  if (!raw) { ElMessage.warning(t('syslog.noCondition')); return }
-  try {
-    const o = JSON.parse(raw)
-    q.value = o.q || q.value
-    dateRange.value = o.dateRange || []
-    page.value = 1
-    loadData()
-  } catch { ElMessage.warning(t('syslog.badCondition')) }
-}
 
-function exportCsv() {
-  const header = [t('syslog.seq'), t('syslog.usercode'), t('syslog.username'), t('syslog.terminal'),
-    t('syslog.product'), t('syslog.device'), t('syslog.successLabel'), t('syslog.clientIp'),
-    t('syslog.cost'), t('syslog.logTime'), t('syslog.remark')]
-  const lines = rows.value.map((r) => [
-    r.seq, r.usercode, r.username, r.terminal, r.product, r.device,
-    r.success === 1 ? t('syslog.yes') : t('syslog.no'), r.client_ip, r.cost, r.log_time, r.remark,
-  ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
-  const csv = '\uFEFF' + [header.join(','), ...lines].join('\r\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  a.download = 'login_log.csv'
-  a.click()
-  URL.revokeObjectURL(a.href)
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const all = await collectAllPages<LogRow>(async (p, ps) => {
+      const res: any = await api.get('/system/login-logs', { params: { ...baseParams(), page: p, page_size: ps } })
+      return { items: res.items || [], total: res.total || 0 }
+    }, 500)
+    const header = [t('syslog.seq'), t('syslog.usercode'), t('syslog.username'), t('syslog.terminal'),
+      t('syslog.product'), t('syslog.device'), t('syslog.successLabel'), t('syslog.clientIp'),
+      t('syslog.cost'), t('syslog.logTime'), t('syslog.remark')]
+    let i = 0
+    const data = all.map((r) => [
+      ++i, r.usercode, r.username, r.terminal, r.product, r.device,
+      r.success === 1 ? t('syslog.yes') : t('syslog.no'), r.client_ip, r.cost, r.log_time, r.remark,
+    ])
+    downloadCsv(`login_log_${stamp()}.csv`, header, data)
+  } catch (e: any) {
+    ElMessage.error((t('common.exportFailed') || '') + (e?.message || ''))
+  } finally {
+    exporting.value = false
+  }
 }
 
 onMounted(loadData)

@@ -7,6 +7,7 @@
         </el-form-item>
       </el-form>
       <div class="search-card-actions">
+        <el-button :loading="exporting" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('common.export') }}</el-button>
         <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('master.reset') }}</el-button>
         <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('master.search') }}</el-button>
       </div>
@@ -61,9 +62,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Search, Refresh, RefreshRight, Lock } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { Search, Refresh, RefreshRight, Lock, Download } from '@element-plus/icons-vue'
 import api from '../../api'
 import { queryMaster, ConditionBuilder } from '../../api/masterQuery'
+import { downloadCsv, collectAllPages, stamp } from '../../utils/export'
 
 const { t, te } = useI18n()
 
@@ -82,6 +85,7 @@ const page = ref(1)
 const pageSize = ref(50)
 const keyword = ref('')
 const loading = ref(false)
+const exporting = ref(false)
 const detailRow = ref<any>(null)
 
 async function loadColumns() {
@@ -91,17 +95,39 @@ async function loadColumns() {
   } catch { columns.value = [] }
 }
 
+/** 组装查询条件（查询与导出共用） */
+function buildCondition() {
+  const cond = new ConditionBuilder()
+  cond.add('keyword', 'eq', keyword.value.trim())
+  return cond.build()
+}
+
 async function loadData() {
   loading.value = true
   try {
-    const cond = new ConditionBuilder()
-    cond.add('keyword', 'eq', keyword.value.trim())
-    const res = await queryMaster('brand', page.value, pageSize.value, cond.build())
+    const res = await queryMaster('brand', page.value, pageSize.value, buildCondition())
     rows.value = res.pageData
     total.value = res.total
     if (!columns.value.length && res.columns.length) columns.value = res.columns
   } catch { rows.value = []; total.value = 0 }
   finally { loading.value = false }
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const all = await collectAllPages<any>(async (p, ps) => {
+      const r = await queryMaster('brand', p, ps, buildCondition())
+      return { items: r.pageData, total: r.total }
+    }, 500)
+    const header = columns.value.map((c) => colLabel(c))
+    const data = all.map((row) => columns.value.map((c) => row[c.field] ?? ''))
+    downloadCsv(`brand_${stamp()}.csv`, header, data)
+  } catch (e: any) {
+    ElMessage.error((t('common.exportFailed') || '') + (e?.message || ''))
+  } finally {
+    exporting.value = false
+  }
 }
 
 function openDetail(row: any) { detailRow.value = row }

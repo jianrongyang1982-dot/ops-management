@@ -32,6 +32,9 @@ const zhCN = {
     deleted: '已删除',
     openSidePanel: '展开侧栏',
     closeSidePanel: '收起侧栏',
+    export: '导出',
+    exporting: '正在导出…',
+    exportFailed: '导出失败',
   },
   login: {
     title: '供应链控制塔',
@@ -1221,6 +1224,9 @@ const enUS = {
     deleted: 'Deleted',
     openSidePanel: 'Open side panel',
     closeSidePanel: 'Close side panel',
+    export: 'Export',
+    exporting: 'Exporting…',
+    exportFailed: 'Export failed',
   },
   login: {
     title: 'SC Control Tower',

@@ -50,6 +50,7 @@
           </div>
         </el-form>
         <div class="search-card-actions">
+          <el-button :loading="exporting" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('common.export') }}</el-button>
           <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('master.reset') }}</el-button>
           <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('master.search') }}</el-button>
         </div>
@@ -94,9 +95,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Search, Refresh, RefreshRight, Folder, Lock } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { Search, Refresh, RefreshRight, Folder, Lock, Download } from '@element-plus/icons-vue'
 import api from '../../api'
 import { queryMaster, ConditionBuilder } from '../../api/masterQuery'
+import { downloadCsv, collectAllPages, stamp } from '../../utils/export'
 
 const { t, te } = useI18n()
 
@@ -118,6 +121,7 @@ const codeKw = ref('')
 const nameKw = ref('')
 const filterStatus = ref('')
 const loading = ref(false)
+const exporting = ref(false)
 
 /** 类别状态选项（CATEGORYSTATUS：0 正常品类 / 1 待淘汰品类 / 2 待清理品类） */
 const statusOpts = computed(() => [
@@ -205,23 +209,45 @@ async function loadTree() {
   finally { treeLoading.value = false }
 }
 
+/** 组装查询条件（查询与导出共用） */
+function buildCondition() {
+  const cond = new ConditionBuilder()
+  // 类别编码 / 类别名称 分离搜索（后端 code_kw / name_kw 走 LIKE 模糊匹配）
+  cond.add('code_kw', 'eq', codeKw.value.trim())
+  cond.add('name_kw', 'eq', nameKw.value.trim())
+  // 类别状态（真实表字段 categorystatus 精确匹配）
+  cond.add('categorystatus', 'exact', filterStatus.value)
+  // 点击树节点时显示该节点及其所有子孙类别
+  if (selectedNode.value) cond.add('cat_node', 'tree', selectedNode.value.id)
+  return cond.build()
+}
+
 async function loadData() {
   loading.value = true
   try {
-    const cond = new ConditionBuilder()
-    // 类别编码 / 类别名称 分离搜索（后端 code_kw / name_kw 走 LIKE 模糊匹配）
-    cond.add('code_kw', 'eq', codeKw.value.trim())
-    cond.add('name_kw', 'eq', nameKw.value.trim())
-    // 类别状态（真实表字段 categorystatus 精确匹配）
-    cond.add('categorystatus', 'exact', filterStatus.value)
-    // 点击树节点时显示该节点及其所有子孙类别
-    if (selectedNode.value) cond.add('cat_node', 'tree', selectedNode.value.id)
-    const res = await queryMaster('category', page.value, pageSize.value, cond.build())
+    const res = await queryMaster('category', page.value, pageSize.value, buildCondition())
     rows.value = res.pageData
     total.value = res.total
     if (!columns.value.length && res.columns.length) columns.value = res.columns
   } catch { rows.value = []; total.value = 0 }
   finally { loading.value = false }
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const all = await collectAllPages<any>(async (p, ps) => {
+      const r = await queryMaster('category', p, ps, buildCondition())
+      return { items: r.pageData, total: r.total }
+    }, 500)
+    const header = columns.value.map((c) => colLabel(c))
+    const data = all.map((row) => columns.value.map((c) => displayValue(c.field, row[c.field], c.format)))
+    downloadCsv(`category_${stamp()}.csv`, header, data)
+  } catch (e: any) {
+    ElMessage.error((t('common.exportFailed') || '') + (e?.message || ''))
+  } finally {
+    exporting.value = false
+  }
 }
 
 function reset() {
