@@ -180,7 +180,7 @@ const importFile = ref<File | null>(null)
 
 // ---- 左侧国家/区域树 ----
 interface TreeNode { key: string; label: string; count: number; country?: string; region?: string; children?: TreeNode[] }
-const treeVisible = ref(true)
+const treeVisible = ref(false)  // 国家 / 区域 左树默认隐藏，由边缘箭头开启
 const treeFilter = ref('')
 const treeRef = ref<any>(null)
 const selectedKey = ref('')
