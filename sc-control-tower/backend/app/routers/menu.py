@@ -40,6 +40,14 @@ class UserRolesIn(BaseModel):
     role_codes: List[str] = Field(default_factory=list)
 
 
+class MenuItemIn(BaseModel):
+    menu_code: Optional[str] = None
+    menu_name: Optional[str] = None
+    menu_name_en: Optional[str] = None
+    sort_no: Optional[int] = None
+    group_sort: Optional[int] = None
+
+
 def _handle_error(exc: Exception):
     msg = str(exc)
     if "数据表尚未创建" in msg:
@@ -183,6 +191,33 @@ def api_users(keyword: str = "", page: int = Query(1, ge=1),
     try:
         _require_admin(current_user)
         return svc.search_users(keyword, page, page_size)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+# ---------------------------------------------------------------------------
+# 菜单配置（仅管理员）：查看全部菜单（含 id）+ 修改菜单号/名称/序号
+# ---------------------------------------------------------------------------
+
+@router.get("/all-items")
+def api_all_menu_items(current_user: dict = Depends(get_current_user)):
+    try:
+        _require_admin(current_user)
+        return {"items": svc.all_menu_items()}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.put("/item/{menu_id}")
+def api_update_menu_item(menu_id: int, payload: MenuItemIn,
+                         current_user: dict = Depends(get_current_user)):
+    try:
+        _require_admin(current_user)
+        return svc.update_menu_item(menu_id, payload.model_dump(exclude_unset=True))
     except HTTPException:
         raise
     except Exception as exc:

@@ -62,13 +62,12 @@ def brands(keyword: str = "", _: dict = Depends(get_current_user)):
 
 
 @router.get("/list")
-def list_users(keyword: str = "", _: dict = Depends(get_current_user)):
-    """已配置数据权限的人员列表。"""
+def list_users(keyword: str = "", page: int = 1, page_size: int = 20, _: dict = Depends(get_current_user)):
+    """已配置数据权限的人员列表（服务端分页）。"""
     try:
-        items = svc.list_users(keyword)
+        return svc.list_users(keyword, page, page_size)
     except Exception as exc:  # noqa: BLE001
         _handle(exc)
-    return {"items": items, "total": len(items)}
 
 
 @router.get("/user")

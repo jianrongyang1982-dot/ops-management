@@ -11,6 +11,7 @@ export const MENU_GROUP_AR = {
   'otb-target-group': 'تحديد الأهداف',
   'otb-split-group': 'تقسيم الأهداف',
   'otb-group': 'OTB وإعادة التوريد',
+  'container-group': 'تتبع الخدمات اللوجستية',
   'system-group': 'إدارة النظام',
 }
 
@@ -46,7 +47,16 @@ export const MENU_ITEM_AR = {
   '/otb/replenishment': 'توريد الأصناف',
   '/otb/mms-target': 'هدف شراء MMS 2027 OTB',
 
+  // ---- 物流跟踪 container-group ----
+  '/container/list': 'تتبع الحاويات',
+  '/container/air-list': 'تتبع الشحن الجوي',
+  '/container/dashboard': 'لوحة الحاويات',
+  '/container/query': 'استعلام الحاويات',
+  '/container/air-query': 'استعلام بوليصة الشحن الجوي',
+
   // ---- 系统管理 system-group ----
   '/system/permission': 'تكوين صلاحيات القوائم',
   '/system/data-permission': 'إدارة صلاحيات البيانات',
+  '/system/ocean-query-log': 'سجل استعلام الشحن البحري',
+  '/system/air-query-log': 'سجل استعلام الشحن الجوي',
 }

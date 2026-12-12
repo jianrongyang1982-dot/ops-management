@@ -8,7 +8,9 @@ from app.core.auth import get_current_user
 from app.core.config import settings
 from app.core.ports import to_port_code
 from app.schemas import ContainerIn, ContainerOut, ContainerUpdate, PageResult, ImportResult
-from app.services.inventory import container_service, import_service, container_query_log_service
+from app.services.inventory import (
+    container_service, import_service, container_query_log_service, air_query_log_service,
+)
 from app.services.logistics import freightower_service
 
 router = APIRouter(prefix=f"{settings.API_PREFIX}/containers", tags=["集装箱"])
@@ -36,6 +38,7 @@ def list_containers(
     pod: Optional[str] = None,
     status: Optional[str] = None,
     delay: Optional[str] = None,
+    booking_cancelled: Optional[str] = None,
     creator: Optional[str] = None,
     load_date_from: Optional[str] = None,
     load_date_to: Optional[str] = None,
@@ -49,6 +52,7 @@ def list_containers(
         brand=brand, wh=wh, forwarder=forwarder, ship_co=ship_co,
         cargotype=cargotype, flag=flag, bl=bl, container_no=container_no,
         ship_name=ship_name, pol=pol, pod=pod, status=status, delay=delay,
+        booking_cancelled=booking_cancelled,
         creator=creator,
         load_date_from=load_date_from, load_date_to=load_date_to,
         eta_from=eta_from, eta_to=eta_to,
@@ -78,32 +82,41 @@ def track_container(
 
     result = None
     mode = None
-    last_err = ""
+    payload = None
+    status_code = None
+    fw_message = ""
     message = ""
     if not bl and not container_no:
         message = "请输入提单号或集装箱号"
     else:
-        # 方式一：提单号
-        if bl:
-            try:
-                result = freightower_service.query_tracking(bl)
-                mode = "billNo"
-            except Exception as e:  # noqa: BLE001
-                last_err = str(e)
-        # 方式二：柜号 + 船公司 + 起运港（提单号查不到或未填时兜底）
-        if not result and container_no:
-            try:
-                result = freightower_service.query_by_container(
-                    container_no, ship_co or "auto", to_port_code(pol)
-                )
-                mode = "containerNo"
-            except Exception as e:  # noqa: BLE001
-                last_err = str(e)
-        message = "查询成功" if result else ("未查询到轨迹数据" + (f"（{last_err}）" if last_err else ""))
+        # 统一单一报文；有箱号时优先按箱号（不带 billNo）——飞驼带 billNo 只回支线段事件，箱号才回完整航程
+        mode = "containerNo" if container_no else "billNo"
+        payload = freightower_service.build_tracking_payload(
+            bill_no="" if container_no else bl,
+            container_no=container_no,
+            carrier_code=ship_co,
+            port_code=to_port_code(pol),
+            is_export="E",
+        )
+        try:
+            q = freightower_service.execute_query(payload, mode=mode)
+            result = q.get("result")
+            status_code = q.get("status_code")
+            fw_message = q.get("message") or ""
+        except Exception as e:  # noqa: BLE001
+            fw_message = str(e)
+        if result:
+            message = "查询成功"
+        elif status_code == 20001:
+            message = "飞驼订阅成功，但暂未返回该单轨迹数据（建议补充箱号/船公司/起运港，或稍后重试）"
+        elif status_code == 40000 and fw_message:
+            message = f"飞驼拒绝查询：{fw_message}"
+        else:
+            message = "未查询到轨迹数据" + (f"（{fw_message}）" if fw_message else "")
 
     data = freightower_service.build_track_view(result, container_no or None) if result else None
 
-    # 写审计日志（表不存在或异常自动跳过，绝不影响查询）
+    # 写审计日志（表不存在或异常自动跳过，绝不影响查询）；request_payload = 实际发往飞驼的报文
     summary_brief = None
     if data:
         s = data.get("summary") or {}
@@ -123,35 +136,86 @@ def track_container(
             bl=bl, container_no=container_no, pol=pol, ship_co=ship_co,
             mode=mode or "", success=bool(result), message=message,
             result_summary=summary_brief,
+            request_payload=payload,
+            status_code=status_code,
         )
 
     if not (bl or container_no):
         raise HTTPException(status_code=400, detail="请输入提单号或集装箱号")
     if not result:
-        return {"success": False, "mode": mode, "message": message, "data": None}
-    return {"success": True, "mode": mode, "message": "查询成功", "data": data}
+        return {"success": False, "mode": mode, "message": message, "data": None,
+                "status_code": status_code, "request": payload}
+    return {"success": True, "mode": mode, "message": "查询成功", "data": data,
+            "status_code": status_code, "request": payload}
 
 
 @router.get("/air-track")
 def air_track(
+    request: Request,
     business_number: str = "",
-    _: dict = Depends(get_current_user),
+    current: dict = Depends(get_current_user),
 ):
     """只读：空运运单查询（飞驼「空运订阅 + 查询」两步式接口），**不写业务数据表**。
 
-    对应「空运查询」页面：输入航司运单号（AWB），实时取飞驼空运轨迹并整理为展示结构。
+    对应「空运单查询」页面：输入航司运单号（AWB），实时取飞驼空运轨迹并整理为展示结构。
     流程：POST /air/subscribe 取订阅ID -> GET /air/observer/{订阅ID} 取跟踪数据。
+    每次查询写入「空运查询日志」（表不存在或异常自动跳过，绝不影响查询）。
     """
     bn = (business_number or "").strip()
     if not bn:
         raise HTTPException(status_code=400, detail="请输入运单号")
+    view = None
+    message = ""
     try:
         view, _sub_id = freightower_service.query_air(bn)
+        message = "查询成功" if view else "未查询到空运轨迹数据，请核对运单号"
     except Exception as e:  # noqa: BLE001
-        return {"success": False, "message": f"查询失败：{e}", "data": None}
+        message = f"查询失败：{e}"
+
+    summary_brief = None
+    if view:
+        s = view.get("summary") or {}
+        summary_brief = {
+            "businessNumber": s.get("businessNumber"),
+            "carrier": s.get("carrier"),
+            "origin": (s.get("origin") or {}).get("name") if s.get("origin") else None,
+            "destination": (s.get("destination") or {}).get("name") if s.get("destination") else None,
+            "status": s.get("status"),
+            "eventCount": len(view.get("timeline") or []),
+        }
+    air_query_log_service.write_log(
+        operator=current.get("usercode") or "",
+        operator_name=current.get("accountname") or "",
+        ip=_client_ip(request),
+        user_agent=request.headers.get("user-agent", ""),
+        business_number=bn, mode="air", success=bool(view), message=message,
+        result_summary=summary_brief,
+    )
+
     if not view:
-        return {"success": False, "message": "未查询到空运轨迹数据，请核对运单号", "data": None}
+        return {"success": False, "message": message, "data": None}
     return {"success": True, "message": "查询成功", "data": view}
+
+
+@router.get("/air-query-logs")
+def air_query_logs(
+    operator: str = "",
+    business_number: str = "",
+    success: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
+    _: dict = Depends(get_current_user),
+):
+    """只读：查询「空运单查询」检索日志。"""
+    try:
+        return air_query_log_service.list_logs(
+            operator=operator, business_number=business_number, success=success,
+            date_from=date_from, date_to=date_to, page=page, page_size=page_size,
+        )
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @router.get("/query-logs")

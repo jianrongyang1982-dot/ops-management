@@ -10,7 +10,7 @@
         </el-form-item>
       </el-form>
       <div class="search-card-actions">
-        <el-button type="primary" :loading="loading" @click="loadData">
+        <el-button type="primary" :loading="loading" @click="onSearch">
           <el-icon><Search /></el-icon> {{ t('common.search') }}
         </el-button>
         <el-button @click="resetSearch"><el-icon><Refresh /></el-icon> {{ t('common.reset') }}</el-button>
@@ -31,7 +31,7 @@
 
       <div class="table-flex">
         <el-table :data="rows" v-loading="loading" border stripe size="small" height="100%">
-          <el-table-column type="index" :label="t('dataPerm.seq')" width="60" align="center" />
+          <el-table-column type="index" :label="t('dataPerm.seq')" :index="indexMethod" width="60" align="center" />
           <el-table-column prop="usercode" :label="t('dataPerm.colUser')" width="150" show-overflow-tooltip />
           <el-table-column prop="accountname" :label="t('dataPerm.colName')" width="150" show-overflow-tooltip />
           <el-table-column prop="postname" :label="t('dataPerm.colPost')" width="180" show-overflow-tooltip>
@@ -83,6 +83,15 @@
             </template>
           </el-table-column>
         </el-table>
+      </div>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="page" v-model:page-size="pageSize"
+          :total="total" :page-sizes="[20, 50, 100, 200]"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="onSizeChange" @current-change="loadData"
+        />
       </div>
     </div>
 
@@ -153,6 +162,17 @@ const keyword = ref('')
 const rows = ref<any[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+
+function indexMethod(i: number) {
+  return (page.value - 1) * pageSize.value + i + 1
+}
+function onSizeChange() {
+  page.value = 1
+  loadData()
+}
 
 const dialogVisible = ref(false)
 const userOptions = ref<any[]>([])
@@ -181,13 +201,20 @@ function brandText(row: any) {
 async function loadData() {
   loading.value = true
   try {
-    const res: any = await dataPermissionApi.list(keyword.value)
+    const res: any = await dataPermissionApi.list(keyword.value, page.value, pageSize.value)
     rows.value = res.items || []
+    total.value = res.total || 0
   } finally { loading.value = false }
+}
+
+function onSearch() {
+  page.value = 1
+  loadData()
 }
 
 function resetSearch() {
   keyword.value = ''
+  page.value = 1
   loadData()
 }
 

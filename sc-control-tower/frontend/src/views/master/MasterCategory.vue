@@ -34,10 +34,20 @@
     <!-- 右：类别表格 -->
     <div class="master-detail-pane">
       <div class="search-card">
-        <el-form :inline="true" @submit.prevent>
-          <el-form-item :label="t('master.keyword')">
-            <el-input v-model="keyword" :placeholder="t('master.categoryHint')" clearable @keyup.enter="loadData" />
-          </el-form-item>
+        <el-form @submit.prevent>
+          <div class="search-grid">
+            <el-form-item :label="t('master.categoryCode')">
+              <el-input v-model="codeKw" :placeholder="t('master.categoryCodeHint')" clearable @keyup.enter="loadData" />
+            </el-form-item>
+            <el-form-item :label="t('master.categoryName')">
+              <el-input v-model="nameKw" :placeholder="t('master.categoryNameHint')" clearable @keyup.enter="loadData" />
+            </el-form-item>
+            <el-form-item :label="t('master.categoryStatus')">
+              <el-select v-model="filterStatus" clearable :placeholder="t('master.all')">
+                <el-option v-for="o in statusOpts" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+            </el-form-item>
+          </div>
         </el-form>
         <div class="search-card-actions">
           <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('master.reset') }}</el-button>
@@ -63,7 +73,9 @@
             <el-table-column
               v-for="c in columns" :key="c.field" :prop="c.field" :label="colLabel(c)"
               :min-width="120" show-overflow-tooltip sortable
-            />
+            >
+              <template #default="{ row }">{{ displayValue(c.field, row[c.field], c.format) }}</template>
+            </el-table-column>
           </el-table>
         </div>
         <div class="pager">
@@ -94,7 +106,7 @@ function colLabel(c: Column): string {
   return te(key) ? t(key) : (c.label || c.field)
 }
 
-interface Column { field: string; label: string; type: string; key: string }
+interface Column { field: string; label: string; type: string; key: string; format?: string }
 interface TreeNode { id: string; name: string; parent_id: string; children?: TreeNode[] }
 
 const columns = ref<Column[]>([])
@@ -102,8 +114,31 @@ const rows = ref<any[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(50)
-const keyword = ref('')
+const codeKw = ref('')
+const nameKw = ref('')
+const filterStatus = ref('')
 const loading = ref(false)
+
+/** 类别状态选项（CATEGORYSTATUS：0 正常品类 / 1 待淘汰品类 / 2 待清理品类） */
+const statusOpts = computed(() => [
+  { value: '0', label: t('master.catStatusNormal') },
+  { value: '1', label: t('master.catStatusEliminating') },
+  { value: '2', label: t('master.catStatusClearing') },
+])
+
+/** 类别状态编码 -> 显示名（未知值原样返回） */
+function statusLabel(v: any): string {
+  const hit = statusOpts.value.find((o) => o.value === String(v))
+  return hit ? hit.label : String(v)
+}
+
+/** 表格取值：状态列转名称，format=date 只保留日期部分 */
+function displayValue(field: string, val: any, format?: string): string {
+  if (val === null || val === undefined || val === '') return '—'
+  if (format === 'date') return String(val).slice(0, 10)
+  if (String(field).toLowerCase() === 'categorystatus') return statusLabel(val)
+  return String(val)
+}
 
 const tree = ref<TreeNode[]>([])
 const treeFilter = ref('')
@@ -174,7 +209,11 @@ async function loadData() {
   loading.value = true
   try {
     const cond = new ConditionBuilder()
-    cond.add('keyword', 'eq', keyword.value.trim())
+    // 类别编码 / 类别名称 分离搜索（后端 code_kw / name_kw 走 LIKE 模糊匹配）
+    cond.add('code_kw', 'eq', codeKw.value.trim())
+    cond.add('name_kw', 'eq', nameKw.value.trim())
+    // 类别状态（真实表字段 categorystatus 精确匹配）
+    cond.add('categorystatus', 'exact', filterStatus.value)
     // 点击树节点时显示该节点及其所有子孙类别
     if (selectedNode.value) cond.add('cat_node', 'tree', selectedNode.value.id)
     const res = await queryMaster('category', page.value, pageSize.value, cond.build())
@@ -186,7 +225,9 @@ async function loadData() {
 }
 
 function reset() {
-  keyword.value = ''
+  codeKw.value = ''
+  nameKw.value = ''
+  filterStatus.value = ''
   selectedNode.value = null
   page.value = 1
   loadData()
@@ -218,4 +259,31 @@ onMounted(() => {
 .master-detail-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .master-readonly-tip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fa-text-3, #6b7280); }
 .master-group-tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #ecf5ff; color: var(--el-color-primary); }
+
+/* 查询区：4 列等宽网格，覆盖全局 input/select 固定宽度，确保逐列对齐 */
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.search-grid :deep(.el-form-item) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 0;
+}
+.search-grid :deep(.el-form-item__label) {
+  width: 90px !important;
+  flex: 0 0 90px;
+  text-align: right;
+  padding: 0 8px 0 0;
+  line-height: 32px;
+  font-size: 12px;
+  color: var(--fa-text-3, #6b7280);
+}
+.search-grid :deep(.el-form-item__content) { flex: 1; min-width: 0; }
+.search-grid :deep(.el-input),
+.search-grid :deep(.el-select),
+.search-grid :deep(.el-date-editor) { width: 100%; }
+@media (max-width: 1400px) { .search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

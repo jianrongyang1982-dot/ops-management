@@ -17,7 +17,7 @@
           <el-date-picker
             v-model="dateRange" type="daterange" :range-separator="t('syslog.to')"
             :start-placeholder="t('syslog.from')" :end-placeholder="t('syslog.end')"
-            value-format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD" :shortcuts="dateShortcuts"
           />
         </el-form-item>
         <el-form-item :label="t('syslog.result')">
@@ -85,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshRight, Refresh, Select, FolderOpened, Download, InfoFilled } from '@element-plus/icons-vue'
@@ -105,6 +105,21 @@ const pageSize = ref(50)
 const total = ref(0)
 const rows = ref<LogRow[]>([])
 const loading = ref(false)
+
+/** 查询日期快捷范围：今天 / 昨天 / 近一周 / 近一个月 / 近3个月（统一 YYYY-MM-DD，零点对齐） */
+function daysAgo(n: number) {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - n)
+  return d
+}
+const dateShortcuts = computed(() => [
+  { text: t('syslog.today'), value: () => [daysAgo(0), daysAgo(0)] as [Date, Date] },
+  { text: t('syslog.yesterday'), value: () => [daysAgo(1), daysAgo(1)] as [Date, Date] },
+  { text: t('syslog.last7'), value: () => [daysAgo(6), daysAgo(0)] as [Date, Date] },
+  { text: t('syslog.last30'), value: () => [daysAgo(29), daysAgo(0)] as [Date, Date] },
+  { text: t('syslog.last90'), value: () => [daysAgo(89), daysAgo(0)] as [Date, Date] },
+])
 
 function params() {
   return {

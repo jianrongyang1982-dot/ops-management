@@ -19,15 +19,11 @@
             <el-option v-for="s in shipOptions" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
         </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="loading" @click="onQuery">
-            <el-icon><Search /></el-icon> {{ L.query }}
-          </el-button>
-          <el-button @click="onReset">
-            <el-icon><RefreshLeft /></el-icon> {{ L.reset }}
-          </el-button>
-        </el-form-item>
       </el-form>
+      <div class="search-card-actions">
+        <el-button @click="onReset"><el-icon><RefreshLeft /></el-icon> {{ L.reset }}</el-button>
+        <el-button type="primary" :loading="loading" @click="onQuery"><el-icon><Search /></el-icon> {{ L.query }}</el-button>
+      </div>
       <div class="cq-hint">{{ L.tip }}</div>
     </div>
 

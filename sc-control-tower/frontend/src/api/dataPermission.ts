@@ -13,8 +13,9 @@ export const dataPermissionApi = {
   categories: (keyword = '') => api.get(`${BASE}/categories`, { params: { keyword } }),
   /** 品牌下拉 */
   brands: (keyword = '') => api.get(`${BASE}/brands`, { params: { keyword } }),
-  /** 已配置人员列表 */
-  list: (keyword = '') => api.get(`${BASE}/list`, { params: { keyword } }),
+  /** 已配置人员列表（分页） */
+  list: (keyword = '', page = 1, page_size = 20) =>
+    api.get(`${BASE}/list`, { params: { keyword, page, page_size } }),
   /** 单人授权明细（编辑回显） */
   detail: (usercode: string) => api.get(`${BASE}/user`, { params: { usercode } }),
   /** 覆盖式保存 */

@@ -74,9 +74,6 @@
           </div>
         </div>
       </div>
-      <div class="sidebar-user" v-show="!appStore.sidebarCollapsed">
-        <el-icon><User /></el-icon> {{ user.display_name || user.accountname || t('home.user') }}
-      </div>
     </aside>
 
     <div class="main-area">
@@ -252,7 +249,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  Goods, ArrowDown, Refresh, RefreshRight, Document, User, Bell,
+  Goods, ArrowDown, Refresh, RefreshRight, Document, Bell,
   Fold, Expand, Search, FullScreen, Moon, Sunny, Lock, SwitchButton, Setting,
 } from '@element-plus/icons-vue'
 import TagsView from '../../components/TagsView.vue'
@@ -260,7 +257,7 @@ import FavoriteConfig from '../../components/FavoriteConfig.vue'
 import westlakeLogo from '../../assets/westlake-logo.png'
 import { menuIcon } from '../../utils/menuIcons'
 import { HOME_PATH, resolveView, viewParams } from '../../utils/views'
-import api from '../../api'
+import api, { forceRelogin, isTokenExpired } from '../../api'
 import { setLocale, currentLocale } from '../../i18n'
 import { MENU_ITEM_AR, MENU_GROUP_AR } from '../../i18n/menuAr'
 import { useAppStore } from '../../stores/app'
@@ -660,8 +657,16 @@ function pollMessages() {
     .catch(() => {})
 }
 let msgTimer = null
+// 长时间未使用后重新回到系统（切回标签页/窗口聚焦）时，主动检测令牌是否过期
+function checkSession() {
+  if (isTokenExpired()) forceRelogin()
+}
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') checkSession()
+}
 onMounted(() => {
   appStore.applyPreferences()
+  checkSession()
   // 主题为 system 时跟随系统切换
   if (appStore.settings.theme === 'system') {
     window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
@@ -672,10 +677,14 @@ onMounted(() => {
   msgTimer = setInterval(pollMessages, 60000)
   initActivePath()
   window.addEventListener('app:navigate', onNavigateEvent)
+  window.addEventListener('focus', checkSession)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 onUnmounted(() => {
   if (msgTimer) clearInterval(msgTimer)
   window.removeEventListener('app:navigate', onNavigateEvent)
+  window.removeEventListener('focus', checkSession)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 // 飞驼请求日志

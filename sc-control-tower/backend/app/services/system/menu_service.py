@@ -30,6 +30,10 @@ def _val(row: Optional[Dict], key: str, default: Any = "") -> Any:
     return default if v is None else v
 
 
+def _s(val: Any) -> str:
+    return "" if val is None else str(val).strip()
+
+
 def _assert_ready() -> None:
     try:
         fetch_one(f"SELECT COUNT(*) n FROM {T_MENU} LIMIT 1")
@@ -79,6 +83,79 @@ def _groups_from(menus: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         })
         g["menus"].append(m)
     return sorted(groups.values(), key=lambda g: (g["sort"], g["code"]))
+
+
+# ---------------------------------------------------------------------------
+# 菜单配置（含停用项，带 id，供系统管理 → 菜单配置页编辑菜单号/序号）
+# ---------------------------------------------------------------------------
+
+def all_menu_items() -> List[Dict[str, Any]]:
+    """全部菜单（含 id、含停用项），按 group_sort、sort_no 排序。"""
+    _assert_ready()
+    rows = fetch_all(
+        f"SELECT * FROM {T_MENU} ORDER BY group_sort, sort_no, id"
+    )
+    out = []
+    for r in rows:
+        item = _menu_item(r)
+        item["id"] = int(r["id"])
+        out.append(item)
+    return out
+
+
+def update_menu_item(menu_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """修改单个菜单：菜单号(menu_code)、名称、英文名、菜单排序；组排序按整组同步。
+
+    - 修改 menu_code 时：若 path 与原 menu_code 相同则一并同步，级联更新
+      ops_role_menu / ops_user_favorite，避免授权与收藏丢失。
+    - 修改 group_sort 时：对该 group_code 下所有菜单统一生效。
+    """
+    _assert_ready()
+    row = fetch_one(f"SELECT * FROM {T_MENU} WHERE id=%s", (menu_id,))
+    if not row:
+        raise ValueError("菜单不存在")
+
+    old_code = _val(row, "menu_code")
+    group_code = _val(row, "group_code")
+    new_code = _s(payload.get("menu_code")) or old_code
+
+    if new_code != old_code and fetch_one(
+        f"SELECT id FROM {T_MENU} WHERE menu_code=%s AND id<>%s", (new_code, menu_id)
+    ):
+        raise ValueError("菜单号已存在")
+
+    sets: List[str] = ["menu_code=%s"]
+    params: List[Any] = [new_code]
+    if payload.get("menu_name") is not None:
+        sets.append("menu_name=%s")
+        params.append(_s(payload.get("menu_name")))
+    if payload.get("menu_name_en") is not None:
+        sets.append("menu_name_en=%s")
+        params.append(_s(payload.get("menu_name_en")))
+    if payload.get("sort_no") is not None:
+        sets.append("sort_no=%s")
+        params.append(int(payload.get("sort_no")))
+    # path 与原 menu_code 相同时同步，保持路由可达
+    if new_code != old_code and _val(row, "path") == old_code:
+        sets.append("path=%s")
+        params.append(new_code)
+    sets.append("updated_time=NOW()")
+    params.append(menu_id)
+    execute(f"UPDATE {T_MENU} SET {', '.join(sets)} WHERE id=%s", tuple(params))
+
+    # 组排序：整组统一
+    if payload.get("group_sort") is not None and group_code:
+        execute(
+            f"UPDATE {T_MENU} SET group_sort=%s, updated_time=NOW() WHERE group_code=%s",
+            (int(payload.get("group_sort")), group_code),
+        )
+
+    # 菜单号变更级联（授权、收藏）
+    if new_code != old_code:
+        execute(f"UPDATE {T_ROLE_MENU} SET menu_code=%s WHERE menu_code=%s", (new_code, old_code))
+        execute(f"UPDATE {T_FAV} SET menu_code=%s WHERE menu_code=%s", (new_code, old_code))
+
+    return {"id": menu_id, "menu_code": new_code, "updated": True}
 
 
 # ---------------------------------------------------------------------------

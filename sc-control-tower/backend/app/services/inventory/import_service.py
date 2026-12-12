@@ -184,11 +184,13 @@ def parse_excel(file_bytes: bytes) -> Tuple[List[Dict[str, Any]], List[str], int
             if not brand:
                 errors.append(f"{prefix}第{idx}行：品牌为空，已跳过")
                 continue
-            rec["container_no"] = container_no
+            # 编码列统一转大写：集装箱号 / 提单号 / 船公司(carrierCode)
+            rec["container_no"] = container_no.upper()
             rec["brand"] = brand
             for key in ("wh", "forwarder", "bl", "ship_co", "ship_name", "pol", "pod", "remark"):
-                if key == "bl":
-                    rec[key] = _to_code(rec.get(key))
+                if key in ("bl", "ship_co"):
+                    code = _to_code(rec.get(key))
+                    rec[key] = code.upper() if code else None
                 elif rec.get(key) is not None:
                     rec[key] = str(rec[key]).strip()
             # 起运港统一存港区代码（Excel 里写 NINGBO / Shenzhen 也转成 CNNGB / CNSHK）

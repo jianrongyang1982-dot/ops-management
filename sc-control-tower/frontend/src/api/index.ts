@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import router from '../router'
 import i18n, { currentLocale } from '../i18n'
 import { useUserStore } from '../stores/user'
@@ -57,6 +57,58 @@ export function clearToken() {
 /** 登录页地址：hash 模式下同样是 /login，路由会自动拼成 #/login */
 const LOGIN_PATH = '/login'
 const API_AUTH = '/auth'
+
+// ---------------------------------------------------------------------------
+// 令牌过期判定 / 强制重新登录
+// ---------------------------------------------------------------------------
+/** 解码 JWT 的 exp（毫秒）；解码失败返回 null。 */
+function decodeExp(token: string): number | null {
+  try {
+    const parts = token.split('.')
+    if (parts.length < 2) return null
+    let s = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    s += '='.repeat((4 - (s.length % 4)) % 4)
+    const bin = atob(s)
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0))
+    const payload = JSON.parse(new TextDecoder('utf-8').decode(bytes))
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+/** 当前令牌是否已过期（无令牌或已过 exp 均视为过期；无法解析则交由后端判定）。 */
+export function isTokenExpired(token?: string): boolean {
+  const t = token ?? readToken()
+  if (!t) return true
+  const exp = decodeExp(t)
+  if (exp == null) return false
+  return Date.now() >= exp
+}
+
+/**
+ * 强制重新登录：清空本地登录态，弹出「登录已过期，请重新登录」提示，
+ * 用户确认后跳回登录页。并发触发时只提示一次（kickedOut 去重）。
+ */
+export function forceRelogin() {
+  if (kickedOut) return
+  kickedOut = true
+  clearToken()
+  try { localStorage.removeItem('user') } catch { /* ignore */ }
+  if (router.currentRoute.value.path === LOGIN_PATH) return
+  const title = (i18n.global as any).t('home.sessionExpiredTitle')
+  const msg = (i18n.global as any).t('home.sessionExpiredTip')
+  const btn = (i18n.global as any).t('home.relogin')
+  ElMessageBox.alert(msg, title, {
+    confirmButtonText: btn,
+    type: 'warning',
+    showClose: false,
+    closeOnClickModal: false,
+    closeOnPressEscape: false,
+  })
+    .then(() => { router.replace(LOGIN_PATH) })
+    .catch(() => { router.replace(LOGIN_PATH) })
+}
 
 interface RetryConfig extends AxiosRequestConfig {
   _retried?: boolean
@@ -159,14 +211,8 @@ instance.interceptors.response.use(
     }
 
     if (status === 401 && !isLogin) {
-      clearToken()
-      try { localStorage.removeItem('user') } catch { /* ignore */ }
-      // 并发请求同时 401 时只提示并跳转一次
-      if (!kickedOut) {
-        kickedOut = true
-        if (router.currentRoute.value.path !== LOGIN_PATH) router.replace(LOGIN_PATH)
-        ElMessage.error((i18n.global as any).t('home.sessionExpired'))
-      }
+      // 令牌已失效（过期或无效）：清空登录态并明确提示用户重新登录
+      forceRelogin()
     } else {
       ElMessage.error(typeof detail === 'string' ? detail : (err.message || (i18n.global as any).t('common.tip')))
     }

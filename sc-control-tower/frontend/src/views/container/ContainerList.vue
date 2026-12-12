@@ -53,10 +53,17 @@
               <el-option :label="t('container.delayNormal')" value="no" />
             </el-select>
           </div>
-          <div class="filter-actions">
-            <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
-            <el-button @click="resetFilters"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
+          <div class="filter-item">
+            <span class="filter-label">{{ t('container.bookingCancelledFilter') }}</span>
+            <el-select v-model="filters.booking_cancelled" clearable :placeholder="t('common.pleaseSelect')">
+              <el-option :label="t('container.bookingCancelledYes')" value="yes" />
+              <el-option :label="t('container.bookingCancelledNo')" value="no" />
+            </el-select>
           </div>
+        </div>
+        <div class="search-card-actions">
+          <el-button @click="resetFilters"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
+          <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
         </div>
       </div>
       <div class="toolbar">
@@ -110,6 +117,7 @@
               <template v-else-if="col.slot === 'status'" #default="{row}">
                 <el-tag :type="statusType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
                 <el-tag v-if="row.is_delay" type="danger" size="small" style="margin-left:6px">{{ t('container.statusDelay') }}</el-tag>
+                <el-tag v-if="isBookingCancelled(row)" type="danger" effect="dark" size="small" style="margin-left:6px" :title="t('container.bookingCancelledTip')">{{ t('container.bookingCancelled') }}</el-tag>
               </template>
               <template v-else-if="col.slot === 'url'" #default="{row}">
                 <a v-if="row.url" :href="row.url" target="_blank" rel="noopener noreferrer" class="table-track-link">
@@ -164,6 +172,7 @@
               <div class="card-head-right">
                 <el-tag :type="statusType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
                 <el-tag v-if="row.is_delay" type="danger" size="small">{{ t('container.statusDelay') }}</el-tag>
+                <el-tag v-if="isBookingCancelled(row)" type="danger" effect="dark" size="small" :title="t('container.bookingCancelledTip')">{{ t('container.bookingCancelled') }}</el-tag>
                 <el-button link type="success" size="small" :loading="logisticsingId === row.id" @click="syncLogistics(row)">{{ t('container.logisticsAction') }}</el-button>
                 <el-button link type="warning" size="small" :loading="syncingId === row.id" @click="syncRow(row)">{{ t('container.syncAction') }}</el-button>
                 <el-button link type="info" size="small" :loading="resettingId === row.id" @click="resetFlag(row)">{{ t('container.resetFlag') }}</el-button>
@@ -187,6 +196,7 @@
               <div class="info-item"><span class="info-label">{{ t('container.pol') }}</span><span class="info-value" :title="row.pol">{{ row.pol_name || row.pol || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.pod') }}</span><span class="info-value">{{ row.pod || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.eta') }}</span><span class="info-value">{{ fmtDateTime(row.eta) || '—' }}</span></div>
+              <div class="info-item"><span class="info-label">{{ t('container.departDate') }}</span><span class="info-value">{{ fmtDateTime(row.departdate) || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.acdate') }}</span><span class="info-value">{{ fmtDateTime(row.acdate) || '—' }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.planDays') }}</span><span class="info-value">{{ dayText(row.plan_days) }}</span></div>
               <div class="info-item"><span class="info-label">{{ t('container.actualDays') }}</span><span class="info-value">{{ dayText(row.actual_days) }}</span></div>
@@ -348,6 +358,7 @@ const DEFAULT_COLUMNS = [
   { key: 'pol', prop: 'pol_name', labelKey: 'container.pol', width: 110, visible: true, tooltip: true },
   { key: 'pod', prop: 'pod', labelKey: 'container.pod', width: 90, visible: true },
   { key: 'eta', prop: 'eta', labelKey: 'container.eta', width: 110, visible: true },
+  { key: 'departdate', prop: 'departdate', labelKey: 'container.departDate', width: 110, visible: true, slot: 'datetime' },
   { key: 'acdate', prop: 'acdate', labelKey: 'container.acdate', width: 110, visible: true },
   { key: 'plan_days', prop: 'plan_days', labelKey: 'container.planDays', width: 90, visible: true, slot: 'days' },
   { key: 'actual_days', prop: 'actual_days', labelKey: 'container.actualDays', width: 90, visible: true, slot: 'days' },
@@ -428,6 +439,11 @@ function showLogistics(row) {
   return !isNonProduct(row.cargotype)
 }
 
+// 订舱状态：飞驼返回 bookingStatus=Cancelled 表示「订舱已取消」，提示人员去更新新的订舱单号
+function isBookingCancelled(row) {
+  return String(row.booking_status || '').toUpperCase() === 'CANCELLED'
+}
+
 // 字典代码 -> 展示 label（中文名 + 英文代码，如「亦邦 (YB)」「达飞 (CMDU)」）
 function dictLabel(list, v) {
   if (!v) return '—'
@@ -500,6 +516,7 @@ function freightNodes(row) {
   return [
     { key: 'stsp', date: fmtDate(row.stspdate), labelKey: 'container.trackEmptyPickup', estimated: isPlan('STSP') },
     { key: 'load', date: fmtDate(row.loaddate), labelKey: 'container.trackLoaded', estimated: isPlan('LOBD') },
+    { key: 'depart', date: fmtDate(row.departdate), labelKey: 'container.trackDeparture', estimated: isPlan('DLPT') },
     { key: 'plan', date: fmtDate(row.plandate), labelKey: 'container.trackEta', estimated: !row.plandate || !shipped, forecast: true },
     { key: 'actual', date: fmtDate(row.acdate), labelKey: 'container.trackAta', estimated: !row.acdate },
     { key: 'stcs', date: fmtDate(row.stcsdate), labelKey: 'container.trackPickup', estimated: isPlan('STCS') },
@@ -523,7 +540,7 @@ const loading = ref(false)
 const rows = ref<any[]>([])
 const total = ref(0)
 const filters = reactive({
-  brand: '', forwarder: '', ship_co: '', cargotype: '', bl: '', container_no: '', status: '', delay: '', creator: '',
+  brand: '', forwarder: '', ship_co: '', cargotype: '', bl: '', container_no: '', status: '', delay: '', booking_cancelled: '', creator: '',
   page: 1, page_size: 20,
 })
 const dict = reactive({ brands: [], forwarders: [], shipCompanies: [], warehouses: [], pols: [], pods: [], cargotypes: [] })
@@ -580,6 +597,9 @@ async function syncRow(row) {
       const mode = res.mode === 'containerNo' ? t('container.modeContainer') : t('container.modeBill')
       ElMessage.success(t('container.syncOk', { mode, n: Object.keys(res.fields || {}).length }))
       loadData()
+    } else if (res.no_data) {
+      // 飞驼订阅成功但暂无新数据（常见于已完成/已还柜的柜）：提示信息，不当作失败
+      ElMessage.info(res.message || t('container.syncNoData'))
     } else {
       ElMessage.warning(t('container.syncFail', { msg: res.message || '' }))
     }
@@ -665,7 +685,7 @@ async function loadData() {
 
 function resetFilters() {
   Object.assign(filters, {
-    brand: '', forwarder: '', ship_co: '', cargotype: '', bl: '', container_no: '', status: '', delay: '', creator: '', page: 1,
+    brand: '', forwarder: '', ship_co: '', cargotype: '', bl: '', container_no: '', status: '', delay: '', booking_cancelled: '', creator: '', page: 1,
   })
   loadData()
 }

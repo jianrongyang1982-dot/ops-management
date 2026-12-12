@@ -88,6 +88,7 @@ class ContainerOut(BaseModel):
     loaddate: Optional[date] = None
     plandate: Optional[date] = None
     acdate: Optional[date] = None
+    departdate: Optional[date] = None  # 离港日期（DLPT 离港事件，回退首段 polAtd/polEtd）
     stcsdate: Optional[date] = None
     rcvedate: Optional[date] = None
     # 下单日期（WMS Bill_Date，物流跟踪回写）
@@ -108,6 +109,9 @@ class ContainerOut(BaseModel):
     # 飞驼当前状态（JSON 字符串）及各节点计划标记（JSON 字符串）
     currentStatus: Optional[str] = None
     statusEsti: Optional[str] = None
+    # 订舱状态（飞驼 booking 返回）：booking_status='Cancelled' 表示订舱已取消
+    booking_status: Optional[str] = None
+    booking_status_cn: Optional[str] = None
     remark: Optional[str] = None
     ob_no: Optional[str] = None
     flag: Optional[int] = None
@@ -152,3 +156,42 @@ class SyncResult(BaseModel):
     skipped: int = 0
     failed: int = 0
     details: List[dict] = []
+
+
+class AirShipmentIn(BaseModel):
+    """录入/编辑空运跟踪票（字段按飞驼空运返回结构设计）"""
+    sn: Optional[int] = None
+    business_number: str = Field(..., min_length=1, description="运单号(AWB)必填")
+    carrier_code: Optional[str] = None
+    carrier_name: Optional[str] = None
+    cargo_pieces: Optional[int] = None
+    cargo_weight: Optional[float] = None
+    cargo_volume: Optional[float] = None
+    status: Optional[str] = None            # COMPLETE / PROCESS
+    is_direct: Optional[int] = None         # 1 直达 0 中转
+    origin_code: Optional[str] = None
+    origin_name: Optional[str] = None
+    dest_code: Optional[str] = None
+    dest_name: Optional[str] = None
+    etd: Optional[date] = None              # 预计起飞
+    eta: Optional[date] = None              # 预计到达
+    ata: Optional[date] = None              # 实际到达
+    current_status: Optional[str] = None
+    url: Optional[str] = None
+    remark: Optional[str] = None
+
+
+class AirShipmentOut(AirShipmentIn):
+    id: int
+    flag: Optional[int] = None
+    creator: Optional[str] = None
+    createtime: Optional[datetime] = None
+    modifier: Optional[str] = None
+    modifytime: Optional[datetime] = None
+
+
+class AirShipmentPage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: List[AirShipmentOut]

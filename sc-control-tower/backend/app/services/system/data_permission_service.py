@@ -134,12 +134,23 @@ def _users_with_permission(keyword: str = "") -> List[Dict[str, Any]]:
     )
 
 
-def list_users(keyword: str = "") -> List[Dict[str, Any]]:
-    """列表：每个人员一行，附带授权品类 / 品牌明细。"""
+def list_users(keyword: str = "", page: int = 1, page_size: int = 20) -> Dict[str, Any]:
+    """列表：每个人员一行，附带授权品类 / 品牌明细（服务端分页）。"""
     _assert_ready()
-    users = _users_with_permission(keyword)
+    users_all = _users_with_permission(keyword)
+    total = len(users_all)
+    try:
+        page = max(1, int(page or 1))
+        page_size = int(page_size or 20)
+    except (TypeError, ValueError):
+        page, page_size = 1, 20
+    if page_size > 0:
+        start = (page - 1) * page_size
+        users = users_all[start:start + page_size]
+    else:
+        users = users_all
     if not users:
-        return []
+        return {"items": [], "total": total}
     codes = [u["usercode"] for u in users]
     ph = ",".join(["%s"] * len(codes))
 
@@ -204,7 +215,7 @@ def list_users(keyword: str = "") -> List[Dict[str, Any]]:
             "creator": _s(u.get("creator")),
             "createtime": u.get("createtime"),
         })
-    return items
+    return {"items": items, "total": total}
 
 
 def get_user(usercode: str) -> Dict[str, Any]:

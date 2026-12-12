@@ -1,63 +1,97 @@
 <template>
-  <div class="perm-page" v-loading="loading">
-    <el-tabs v-model="tab">
-      <el-tab-pane :label="t('perm.roleTab')" name="role">
-        <div class="toolbar">
-          <el-button type="primary" size="small" @click="openRole()">{{ t('perm.addRole') }}</el-button>
-        </div>
-        <el-table :data="roles" size="small" border stripe>
-          <el-table-column prop="role_code" :label="t('perm.roleCode')" width="150" />
-          <el-table-column :label="t('perm.roleName')" min-width="180">
-            <template #default="{ row }">{{ isZh ? row.role_name : (row.role_name_en || row.role_name) }}</template>
-          </el-table-column>
-          <el-table-column prop="remark" :label="t('perm.remark')" min-width="200" />
-          <el-table-column :label="t('perm.admin')" width="100" align="center">
-            <template #default="{ row }"><el-tag v-if="row.is_admin" type="warning" size="small">{{ t('common.yes') }}</el-tag><span v-else>-</span></template>
-          </el-table-column>
-          <el-table-column prop="menu_count" :label="t('perm.menuCount')" width="100" align="center" />
-          <el-table-column prop="user_count" :label="t('perm.userCount')" width="100" align="center" />
-          <el-table-column :label="t('common.action')" width="230" align="center">
-            <template #default="{ row }">
-              <el-tooltip :content="t('perm.configMenu')" placement="top">
-                <el-button link class="op-btn" @click="openRoleMenus(row)"><el-icon><Setting /></el-icon></el-button>
+  <div class="list-page" v-loading="loading">
+    <div class="table-card perm-card">
+      <el-tabs v-model="tab" class="perm-tabs">
+        <el-tab-pane :label="t('perm.roleTab')" name="role">
+          <div class="table-toolbar">
+            <div class="table-toolbar-left">
+              <el-button type="primary" size="small" @click="openRole()">{{ t('perm.addRole') }}</el-button>
+            </div>
+            <div class="table-toolbar-right">
+              <el-tooltip :content="t('common.refresh')" placement="top">
+                <span class="table-toolbar-icon" @click="loadRoles"><el-icon><Refresh /></el-icon></span>
               </el-tooltip>
-              <el-tooltip :content="t('common.edit')" placement="top">
-                <el-button link class="op-btn" @click="openRole(row)"><el-icon><EditPen /></el-icon></el-button>
-              </el-tooltip>
-              <el-tooltip :content="t('common.delete')" placement="top">
-                <el-button link class="op-btn is-del" @click="delRole(row)"><el-icon><Delete /></el-icon></el-button>
-              </el-tooltip>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
+            </div>
+          </div>
+          <div class="table-flex">
+            <el-table :data="rolePaged" size="small" border stripe height="100%">
+              <el-table-column type="index" :label="t('perm.sn')" :index="roleIndexMethod" width="66" align="center" />
+              <el-table-column prop="role_code" :label="t('perm.roleCode')" width="150" />
+              <el-table-column :label="t('perm.roleName')" min-width="180">
+                <template #default="{ row }">{{ isZh ? row.role_name : (row.role_name_en || row.role_name) }}</template>
+              </el-table-column>
+              <el-table-column prop="remark" :label="t('perm.remark')" min-width="200" />
+              <el-table-column :label="t('perm.admin')" width="100" align="center">
+                <template #default="{ row }"><el-tag v-if="row.is_admin" type="warning" size="small">{{ t('common.yes') }}</el-tag><span v-else>-</span></template>
+              </el-table-column>
+              <el-table-column prop="menu_count" :label="t('perm.menuCount')" width="100" align="center" />
+              <el-table-column prop="user_count" :label="t('perm.userCount')" width="100" align="center" />
+              <el-table-column :label="t('common.action')" width="230" align="center">
+                <template #default="{ row }">
+                  <el-tooltip :content="t('perm.configMenu')" placement="top">
+                    <el-button link class="op-btn" @click="openRoleMenus(row)"><el-icon><Setting /></el-icon></el-button>
+                  </el-tooltip>
+                  <el-tooltip :content="t('common.edit')" placement="top">
+                    <el-button link class="op-btn" @click="openRole(row)"><el-icon><EditPen /></el-icon></el-button>
+                  </el-tooltip>
+                  <el-tooltip :content="t('common.delete')" placement="top">
+                    <el-button link class="op-btn is-del" @click="delRole(row)"><el-icon><Delete /></el-icon></el-button>
+                  </el-tooltip>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="pager">
+            <el-pagination
+              v-model:current-page="rolePage" v-model:page-size="rolePageSize"
+              :total="roles.length" :page-sizes="[20, 50, 100, 200]"
+              layout="total, sizes, prev, pager, next, jumper"
+              @size-change="onRoleSizeChange" @current-change="onRolePageChange"
+            />
+          </div>
+        </el-tab-pane>
 
-      <el-tab-pane :label="t('perm.userTab')" name="user">
-        <div class="toolbar">
-          <el-input v-model="userKw" size="small" :placeholder="t('perm.userSearch')" style="width:260px" clearable @keyup.enter="loadUsers" />
-          <el-button size="small" @click="loadUsers">{{ t('common.search') }}</el-button>
-          <el-button size="small" type="primary" @click="openUser()">{{ t('perm.assignRole') }}</el-button>
-        </div>
-        <el-table :data="users" size="small" border stripe>
-          <el-table-column prop="usercode" :label="t('perm.usercode')" width="180" />
-          <el-table-column prop="accountname" :label="t('perm.username')" min-width="200" />
-          <el-table-column :label="t('perm.roles')" min-width="260">
-            <template #default="{ row }">
-              <el-tag v-for="r in row.roles" :key="r" size="small" class="role-tag">{{ roleName(r) }}</el-tag>
-              <span v-if="!row.roles.length">-</span>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('common.action')" width="120" align="center">
-            <template #default="{ row }">
-              <el-tooltip :content="t('perm.assignRole')" placement="top">
-                <el-button link class="op-btn" @click="openUser(row)"><el-icon><User /></el-icon></el-button>
-              </el-tooltip>
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination class="pager" small layout="total, prev, pager, next" :total="userTotal" v-model:current-page="userPage" :page-size="20" @current-change="loadUsers" />
-      </el-tab-pane>
-    </el-tabs>
+        <el-tab-pane :label="t('perm.userTab')" name="user">
+          <div class="table-toolbar">
+            <div class="table-toolbar-left">
+              <el-input v-model="userKw" size="small" :placeholder="t('perm.userSearch')" style="width:260px" clearable @keyup.enter="loadUsers" />
+              <el-button size="small" @click="loadUsers">{{ t('common.search') }}</el-button>
+            </div>
+            <div class="table-toolbar-right">
+              <el-button size="small" type="primary" @click="openUser()">{{ t('perm.assignRole') }}</el-button>
+            </div>
+          </div>
+          <div class="table-flex">
+            <el-table :data="users" size="small" border stripe height="100%">
+              <el-table-column type="index" :label="t('perm.sn')" :index="userIndexMethod" width="66" align="center" />
+              <el-table-column prop="usercode" :label="t('perm.usercode')" width="180" />
+              <el-table-column prop="accountname" :label="t('perm.username')" min-width="200" />
+              <el-table-column :label="t('perm.roles')" min-width="260">
+                <template #default="{ row }">
+                  <el-tag v-for="r in row.roles" :key="r" size="small" class="role-tag">{{ roleName(r) }}</el-tag>
+                  <span v-if="!row.roles.length">-</span>
+                </template>
+              </el-table-column>
+              <el-table-column :label="t('common.action')" width="120" align="center">
+                <template #default="{ row }">
+                  <el-tooltip :content="t('perm.assignRole')" placement="top">
+                    <el-button link class="op-btn" @click="openUser(row)"><el-icon><User /></el-icon></el-button>
+                  </el-tooltip>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="pager">
+            <el-pagination
+              v-model:current-page="userPage" v-model:page-size="userPageSize"
+              :total="userTotal" :page-sizes="[20, 50, 100, 200]"
+              layout="total, sizes, prev, pager, next, jumper"
+              @size-change="onUserSizeChange" @current-change="loadUsers"
+            />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
 
     <!-- 角色编辑 -->
     <el-dialog v-model="roleVisible" :title="roleForm.id ? t('perm.editRole') : t('perm.addRole')" width="520px" destroy-on-close>
@@ -115,7 +149,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/app'
-import { Setting, EditPen, Delete, User } from '@element-plus/icons-vue'
+import { Setting, EditPen, Delete, User, Refresh } from '@element-plus/icons-vue'
 import api from '../../api'
 
 const { t } = useI18n()
@@ -127,6 +161,15 @@ const tab = ref('role')
 interface RoleRow { id?: number | null; role_code: string; role_name: string; role_name_en?: string; remark?: string; is_admin?: boolean; status?: number; menu_count?: number; user_count?: number }
 interface MenuNode { code: string; name: string; name_en?: string; menus: any[] }
 const roles = ref<RoleRow[]>([])
+const rolePage = ref(1)
+const rolePageSize = ref(20)
+const rolePaged = computed(() => {
+  const start = (rolePage.value - 1) * rolePageSize.value
+  return roles.value.slice(start, start + rolePageSize.value)
+})
+function roleIndexMethod(i: number) { return (rolePage.value - 1) * rolePageSize.value + i + 1 }
+function onRoleSizeChange() { rolePage.value = 1 }
+function onRolePageChange() { /* rolePaged 随 rolePage 自动切片 */ }
 
 const roleVisible = ref(false)
 const roleForm = ref<RoleRow>({ id: null, role_code: '', role_name: '', role_name_en: '', remark: '', is_admin: false, status: 1 })
@@ -141,7 +184,10 @@ interface UserRow { usercode: string; accountname?: string; roles: string[] }
 const users = ref<UserRow[]>([])
 const userTotal = ref(0)
 const userPage = ref(1)
+const userPageSize = ref(20)
 const userKw = ref('')
+function userIndexMethod(i: number) { return (userPage.value - 1) * userPageSize.value + i + 1 }
+function onUserSizeChange() { userPage.value = 1; loadUsers() }
 const userVisible = ref(false)
 const userForm = ref({ usercode: '', role_codes: [] as string[], _edit: false })
 
@@ -166,7 +212,7 @@ async function loadRoles() {
 async function loadUsers() {
   loading.value = true
   try {
-    const res: any = await api.get('/menu/users', { params: { keyword: userKw.value, page: userPage.value, page_size: 20 } })
+    const res: any = await api.get('/menu/users', { params: { keyword: userKw.value, page: userPage.value, page_size: userPageSize.value } })
     users.value = res.items || []
     userTotal.value = res.total || 0
   } finally { loading.value = false }
@@ -251,8 +297,11 @@ onMounted(async () => { await loadRoles(); await loadUsers() })
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; margin-bottom: 12px; }
-.pager { margin-top: 12px; justify-content: flex-end; }
+.perm-card { padding: var(--fa-space-3) var(--fa-space-4); }
+.perm-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.perm-tabs :deep(.el-tabs__header) { margin-bottom: 12px; flex-shrink: 0; }
+.perm-tabs :deep(.el-tabs__content) { flex: 1; min-height: 0; }
+.perm-tabs :deep(.el-tab-pane) { height: 100%; display: flex; flex-direction: column; }
 .role-tag { margin-right: 6px; }
 .menu-tree { max-height: 55vh; overflow: auto; }
 .menu-group { border-bottom: 1px solid #f0f2f5; padding: 10px 0; }

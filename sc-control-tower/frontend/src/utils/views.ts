@@ -10,6 +10,7 @@
 import HomeDashboard from '../views/dashboard/HomeDashboard.vue'
 import ContainerList from '../views/container/ContainerList.vue'
 import ContainerQuery from '../views/container/ContainerQuery.vue'
+import AirTracking from '../views/container/AirTracking.vue'
 import AirQuery from '../views/container/AirQuery.vue'
 import Dashboard from '../views/dashboard/Dashboard.vue'
 import PerformanceCoefficient from '../views/performance/PerformanceCoefficient.vue'
@@ -47,6 +48,7 @@ import IssueRoles from '../views/issue/IssueRoles.vue'
 import IssueCreatePage from '../views/issue/IssueCreatePage.vue'
 import IssueDetailPage from '../views/issue/IssueDetailPage.vue'
 import SystemPermission from '../views/system/SystemPermission.vue'
+import SystemMenu from '../views/system/SystemMenu.vue'
 import DataPermission from '../views/system/DataPermission.vue'
 import SystemOperationLog from '../views/system/SystemOperationLog.vue'
 import SystemLogManage from '../views/system/SystemLogManage.vue'
@@ -54,6 +56,8 @@ import SystemAnnouncement from '../views/system/SystemAnnouncement.vue'
 import SystemApiManage from '../views/system/SystemApiManage.vue'
 import SystemSettings from '../views/system/SystemSettings.vue'
 import FeituoQueryLog from '../views/system/FeituoQueryLog.vue'
+import OceanQueryLog from '../views/system/OceanQueryLog.vue'
+import AirQueryLog from '../views/system/AirQueryLog.vue'
 import NoticePublish from '../views/notice/NoticePublish.vue'
 import NoticeManage from '../views/notice/NoticeManage.vue'
 import NoticeList from '../views/notice/NoticeList.vue'
@@ -72,8 +76,9 @@ export const HOME_PATH = '/page'
 export const VIEW_MAP: Record<string, any> = {
   [HOME_PATH]: HomeDashboard,
 
-  // 集装箱
+  // 物流跟踪（原集装箱）
   '/container/list': ContainerList,
+  '/container/air-list': AirTracking,
   '/container/query': ContainerQuery,
   '/container/air-query': AirQuery,
   '/container/dashboard': Dashboard,
@@ -165,7 +170,11 @@ export const VIEW_MAP: Record<string, any> = {
   '/system/settings': SystemSettings,
   '/system/change-password': SystemChangePassword,
   '/system/permission': SystemPermission,
+  '/system/menu-config': SystemMenu,
   '/system/data-permission': DataPermission,
+  // 飞驼查询日志：已拆分为海运 / 空运两个日志页（旧单一菜单已停用，路径仍指向海运日志以兼容）
+  '/system/ocean-query-log': OceanQueryLog,
+  '/system/air-query-log': AirQueryLog,
   '/system/feituo-query-log': FeituoQueryLog,
 }
 

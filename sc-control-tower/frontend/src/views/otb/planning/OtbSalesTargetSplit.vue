@@ -77,6 +77,9 @@
           :data="visibleRows" v-loading="loading" border stripe size="small" height="100%"
           :summary-method="summaryMethod" show-summary
         >
+          <el-table-column
+            type="index" :label="t('otbPlan.common.seq')" width="58" align="center" fixed column-key="seq"
+          />
           <el-table-column prop="category_name" :label="t('otbPlan.salesSplit.colCat')" width="180" fixed show-overflow-tooltip column-key="cat">
             <template #default="{ row }">
               <span class="cat-name">{{ useEn ? (row.category_name_en || row.category_name || '—') : (row.category_name || row.category_name_en || '—') }}</span>

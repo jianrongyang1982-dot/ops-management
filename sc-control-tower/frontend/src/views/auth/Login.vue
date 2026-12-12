@@ -98,7 +98,7 @@ import { useI18n } from 'vue-i18n'
 import { User, Lock, View, Hide } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import api from '../../api'
+import api, { setToken } from '../../api'
 import { setLocale } from '../../i18n'
 import { stage1Hash } from '../../utils/sha256'
 import { useUserStore } from '../../stores/user'
@@ -152,7 +152,7 @@ async function handleLogin() {
     // 后端再叠加 salt 算第二层，与 ucsdb.account.pwd 比对
     const hash = await stage1Hash(usercode, password)
     const res: any = await api.post('/auth/login', { usercode, password: hash })
-    userStore.setToken(res.access_token)
+    setToken(res.access_token)
     userStore.setUser({
       display_name: res.display_name,
       usercode: res.usercode,

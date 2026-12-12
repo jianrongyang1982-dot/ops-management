@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     APP_ENV: str = "dev"
     API_PREFIX: str = "/api"
     SECRET_KEY: str = "change-me-in-production-please-use-a-long-random-string"
-    # 令牌有效期：公网部署缩短到 2 小时，前端 401 静默续期保证用户无感。
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    # 令牌有效期：12 小时（720 分钟）。超过有效期后前端会提示用户重新登录。
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
 
     # OceanBase (MySQL 模式)
     DB_HOST: str = "80.238.234.89"

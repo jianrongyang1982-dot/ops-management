@@ -58,13 +58,26 @@ def write_log(
     success: bool = False,
     message: str = "",
     result_summary: Optional[Dict[str, Any]] = None,
+    request_payload: Optional[Dict[str, Any]] = None,
+    status_code: Optional[int] = None,
 ) -> None:
-    """写入一条查询日志（表不存在或任何异常都静默跳过，不影响主流程）。"""
+    """写入一条查询日志（表不存在或任何异常都静默跳过，不影响主流程）。
+
+    request_payload：**实际发送给飞驼的完整报文**（9 字段），一并落库便于排查；
+    request_json 同时保留用户输入(bl/container_no/pol/ship_co)与 sent(实际报文)、status_code。
+    """
     try:
         if not _table_ready():
             return
         request_json = json.dumps(
-            {"bl": bl, "container_no": container_no, "pol": pol, "ship_co": ship_co},
+            {
+                "bl": bl,
+                "container_no": container_no,
+                "pol": pol,
+                "ship_co": ship_co,
+                "status_code": status_code,
+                "sent": request_payload or {},
+            },
             ensure_ascii=False,
         )
         result_json = json.dumps(result_summary or {}, ensure_ascii=False) if result_summary else ""

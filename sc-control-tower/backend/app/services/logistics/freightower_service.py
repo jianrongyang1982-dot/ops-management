@@ -23,10 +23,11 @@ logger = logging.getLogger(__name__)
 
 # eventCode -> 表字段
 EVENT_FIELD_MAP = {
-    "STSP": "stspdate",   # 提空箱
-    "LOBD": "loaddate",   # 装船
-    "STCS": "stcsdate",   # 提柜
-    "RCVE": "rcvedate",   # 还空箱
+    "STSP": "stspdate",     # 提空箱
+    "LOBD": "loaddate",     # 装船
+    "DLPT": "departdate",   # 离港
+    "STCS": "stcsdate",     # 提柜
+    "RCVE": "rcvedate",     # 还空箱
 }
 
 # 起始港（表 pol）-> 飞驼 portCode（UN/LOCODE）
@@ -103,8 +104,15 @@ def _parse_date(value: Optional[str]) -> Optional[date]:
     return None
 
 
-def _do_query(payload: Dict[str, Any], mode: str = "unknown") -> Optional[Dict[str, Any]]:
-    """执行一次轨迹查询，返回 data.result；业务错误或无数据返回 None"""
+def execute_query(payload: Dict[str, Any], mode: str = "unknown") -> Dict[str, Any]:
+    """执行一次轨迹查询，返回明细：{result, payload, status_code, message, ok}。
+
+    - result：飞驼 data.result（未命中/无数据时为 None）
+    - payload：**实际发送给飞驼的完整 9 字段报文**（供日志/排查使用）
+    - status_code / message：飞驼返回的业务码与消息（20000=有数据；20001=订阅成功但暂无数据；其它=失败）
+    - ok：是否拿到 result
+    文件日志（logs/freightower.log）会完整记录本次发送报文、耗时、返回码与消息。
+    """
     token = token_manager.get_token()
     base_payload = {
         "billNo": "",
@@ -134,34 +142,125 @@ def _do_query(payload: Dict[str, Any], mode: str = "unknown") -> Optional[Dict[s
     message = data.get("message") or ""
 
     if status_code != 20000:
-        # 业务错误（如查无此单）视为未命中，由调用方决定是否换方式重试
         logger.warning("飞驼查询未命中：%s (%s)", message, status_code)
         flog.log_query(mode, base_payload, False, elapsed, status_code, message)
-        return None
+        return {"result": None, "payload": base_payload, "status_code": status_code, "message": message, "ok": False}
 
     result = ((data.get("data") or {}).get("result")) or {}
     if not result:
         flog.log_query(mode, base_payload, False, elapsed, status_code, "无 result 数据")
-        return None
+        return {"result": None, "payload": base_payload, "status_code": status_code, "message": message or "无 result 数据", "ok": False}
 
     flog.log_query(mode, base_payload, True, elapsed, status_code, message)
-    return result
+    return {"result": result, "payload": base_payload, "status_code": status_code, "message": message, "ok": True}
+
+
+def _do_query(payload: Dict[str, Any], mode: str = "unknown") -> Optional[Dict[str, Any]]:
+    """执行一次轨迹查询，返回 data.result；业务错误或无数据返回 None（兼容旧调用）。"""
+    return execute_query(payload, mode=mode).get("result")
+
+
+def _norm_carrier(v: Optional[str]) -> str:
+    """船公司代码统一转大写（飞驼 carrierCode 大小写敏感，库里可能混入小写）。"""
+    return (v or "").strip().upper()
+
+
+def build_tracking_payload(
+    bill_no: str = "",
+    container_no: str = "",
+    carrier_code: str = "",
+    port_code: str = "",
+    is_export: str = "E",
+    business_no: str = "",
+    bill_category: str = "",
+    pol_code: str = "",
+    pod_code: str = "",
+) -> Dict[str, Any]:
+    """构建发往飞驼的固定 9 字段报文（供查询与日志共用，确保「记录的就是实际发送的」）。
+
+    规则：
+    - billNo / containerNo / carrierCode(大写) / portCode(由调用方 to_port_code 转义)
+    - isExport：飞驼限制「进出口标识非空时，港口代码或起始港+目的港为必填」。因此当本次
+      没有 portCode / polCode / podCode 时，自动把 isExport 置空，避免返回 40000；
+      有港口时才默认 'E'。
+    """
+    port = (port_code or "").strip()
+    pol = (pol_code or "").strip()
+    pod = (pod_code or "").strip()
+    exp = (is_export or "E").strip()
+    if exp and not (port or pol or pod):
+        exp = ""
+    return {
+        "billNo": (bill_no or "").strip(),
+        "containerNo": (container_no or "").strip(),
+        "carrierCode": _norm_carrier(carrier_code),
+        "portCode": port,
+        "isExport": exp,
+        "businessNo": business_no or "",
+        "billCategory": bill_category or "",
+        "polCode": pol,
+        "podCode": pod,
+    }
+
+
+def query_tracking_single(
+    bill_no: str = "",
+    container_no: str = "",
+    carrier_code: str = "",
+    port_code: str = "",
+    is_export: str = "E",
+    business_no: str = "",
+    bill_category: str = "",
+    pol_code: str = "",
+    pod_code: str = "",
+) -> Optional[Dict[str, Any]]:
+    """统一查询方式：一次请求固定 9 字段报文（原「按提单号 / 按柜号+船公司+起运港」合并为一种）。
+
+    - isExport 默认 'E'，但无港口时自动置空（飞驼限制，见 build_tracking_payload）
+    - carrierCode 统一转大写
+    - portCode 由调用方先经 to_port_code 转义为 UN/LOCODE（如 NINGBO -> CNNGB）
+    - billNo / containerNo / carrierCode / portCode 由调用方按记录填充，其余留空
+
+    日志 mode：有提单号记 billNo，否则有柜号记 containerNo，都没有记 single。
+    """
+    mode = "billNo" if (bill_no or "").strip() else ("containerNo" if (container_no or "").strip() else "single")
+    payload = build_tracking_payload(
+        bill_no=bill_no, container_no=container_no, carrier_code=carrier_code,
+        port_code=port_code, is_export=is_export, business_no=business_no,
+        bill_category=bill_category, pol_code=pol_code, pod_code=pod_code,
+    )
+    return _do_query(payload, mode=mode)
+
+
+def _payload_from_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """从业务记录（transit_containers 行）构建统一 9 字段查询参数。
+
+    ⚠️ 关键：飞驼在报文同时带 billNo 时，会按「（支线）提单」解析，只回支线段事件
+    （GITM/PASS/TMPS/FDLB/FDDP 等），**拿不到 STSP 提空箱 / LOBD 装船 / DLPT 离港 / 目的港 ATA**；
+    只有「不带 billNo、仅按集装箱号」查询才会回完整海运航程。因此有箱号时一律按箱号查
+    （billNo 置空），无箱号时才退回按提单号查。
+    """
+    cn = (row.get("container_no") or "").strip()
+    bl = (row.get("bl") or "").strip()
+    return dict(
+        bill_no="" if cn else bl,
+        container_no=cn,
+        carrier_code=(row.get("ship_co") or "").strip(),
+        port_code=to_feituo_port_code(row.get("pol")),
+        is_export="E",
+    )
 
 
 def query_tracking(bill_no: str) -> Optional[Dict[str, Any]]:
-    """方式一：按提单号查询轨迹"""
-    return _do_query({"billNo": bill_no, "carrierCode": "auto"}, mode="billNo")
+    """按提单号查询轨迹（兼容旧调用，内部走统一单一报文）。"""
+    return query_tracking_single(bill_no=bill_no)
 
 
 def query_by_container(container_no: str, carrier_code: str, port_code: str) -> Optional[Dict[str, Any]]:
-    """方式二：按柜号 + 船公司代码 + 起运港查询（billNo 方式失败时的兜底）"""
-    return _do_query({
-        "billNo": "",
-        "containerNo": container_no,
-        "carrierCode": carrier_code,
-        "portCode": port_code,
-        "isExport": "E",
-    }, mode="containerNo")
+    """按柜号 + 船公司代码 + 起运港查询（兼容旧调用，内部走统一单一报文）。"""
+    return query_tracking_single(
+        container_no=container_no, carrier_code=carrier_code, port_code=port_code
+    )
 
 
 def parse_tracking(result: Dict[str, Any], container_no: Optional[str] = None) -> Dict[str, Any]:
@@ -188,6 +287,7 @@ def parse_tracking(result: Dict[str, Any], container_no: Optional[str] = None) -
         target = containers[0]
 
     esti_map: Dict[str, str] = {}
+    event_dates: Dict[str, date] = {}
     if target:
         for st in target.get("status") or []:
             code = st.get("eventCode")
@@ -197,7 +297,21 @@ def parse_tracking(result: Dict[str, Any], container_no: Optional[str] = None) -
             if code in EVENT_FIELD_MAP:
                 d = _parse_date(st.get("eventTime"))
                 if d:
-                    fields[EVENT_FIELD_MAP[code]] = d
+                    event_dates[EVENT_FIELD_MAP[code]] = d
+    # 四个里程碑日期以「本次响应」为准：响应中未出现的事件一律写 None，清除历史遗留的错误/过期值。
+    # 例：某票已无 RCVE(还柜)/LOBD(装船) 事件，但库里仍残留旧日期，此前只覆盖出现的字段、未清空，导致界面显示本不该有的日期。
+    # 仅当本次确实解析到 status 列表时才清空，避免接口偶发返回空 status 时误清正常数据。
+    if target and (target.get("status") or []):
+        for col in ("stspdate", "loaddate", "departdate", "stcsdate", "rcvedate"):
+            fields[col] = event_dates.get(col)
+        # 离港日期回退：无 DLPT 离港事件时，取首段航线 polAtd（实际）/ polEtd（计划）
+        if not fields.get("departdate"):
+            routes = result.get("routes") or []
+            if routes:
+                md = routes[0].get("modeDetails") or {}
+                d_dep = _parse_date(md.get("polAtd")) or _parse_date(md.get("polEtd"))
+                if d_dep:
+                    fields["departdate"] = d_dep
     # 供前端链路条上色：plan 节点固定为计划，actual 节点固定为实际
     esti_map["PLAN"] = "Y"
     esti_map["ACTUAL"] = "N"
@@ -236,6 +350,14 @@ def parse_tracking(result: Dict[str, Any], container_no: Optional[str] = None) -
     if url:
         fields["url"] = str(url)[:500]
 
+    # 订舱状态：booking.bookingStatus == 'Cancelled' 表示「订舱已取消」，
+    # 页面据此标注并提醒人员去修改新的订舱单号（bookingStatusCn 为中文描述）。
+    booking = result.get("booking") or {}
+    b_status = str(booking.get("bookingStatus") or "").strip()
+    if b_status:
+        fields["booking_status"] = b_status
+        fields["booking_status_cn"] = str(booking.get("bookingStatusCn") or "").strip()
+
     return fields
 
 
@@ -264,20 +386,19 @@ def writeback(ids: List[int], fields: Dict[str, Any], modifier: str = "auto") ->
 
 
 def sync_by_container(rows: List[Dict[str, Any]], modifier: str = "auto") -> Dict[str, Any]:
-    """按「柜号 + 船公司 + 起运港」逐条查询（提单号缺失或查不到时兜底）
+    """按统一单一报文逐条查询（提单号缺失时使用，柜号 + 船公司 + 起运港一并作为参数）。
 
-    飞驼接口要求 carrierCode + portCode，船公司为空时传 auto 由飞驼自行判断。
+    carrierCode 会统一转大写；portCode 经 to_feituo_port_code 转义。
     """
     synced = 0
     no_data = 0
     for r in rows:
         container_no = (r.get("container_no") or "").strip()
-        if not container_no:
+        if not container_no and not (r.get("bl") or "").strip():
             no_data += 1
             continue
-        carrier_code = (r.get("ship_co") or "").strip() or "auto"
         try:
-            result = query_by_container(container_no, carrier_code, to_feituo_port_code(r.get("pol")))
+            result = query_tracking_single(**_payload_from_row(r))
         except Exception as e:
             logger.warning("柜号 %s 查询异常：%s", container_no, e)
             no_data += 1
@@ -292,18 +413,22 @@ def sync_by_container(rows: List[Dict[str, Any]], modifier: str = "auto") -> Dic
 
 
 def sync_one_bl(bl: str, rows: List[Dict[str, Any]], modifier: str = "auto") -> Dict[str, Any]:
-    """同步单个提单号，批量回写所有品牌记录；提单号查不到时退回按柜号查询"""
-    result = query_tracking(bl)
-    if not result:
-        fb = sync_by_container(rows, modifier)
-        return {
-            "bl": bl,
-            "status": "fallback_container" if fb["synced"] else "no_data",
-            "synced": fb["synced"],
-        }
+    """同步同一提单号的一组记录：用统一单一报文请求一次，批量回写所有品牌记录。
 
-    # 优先用第一条记录的柜号匹配 containers
-    container_no = rows[0].get("container_no") if rows else None
+    payload 取自第一条记录：billNo=bl、containerNo、carrierCode、portCode、isExport=E。
+    不再「先提单后柜号」二次回退——一次请求即包含全部可用字段。
+    """
+    if not rows:
+        return {"bl": bl, "status": "no_data", "synced": 0}
+    try:
+        result = query_tracking_single(**_payload_from_row(rows[0]))
+    except Exception as e:
+        logger.warning("提单号 %s 查询异常：%s", bl, e)
+        return {"bl": bl, "status": "error", "error": str(e), "synced": 0}
+    if not result:
+        return {"bl": bl, "status": "no_data", "synced": 0}
+
+    container_no = rows[0].get("container_no")
     fields = parse_tracking(result, container_no)
     if not fields:
         return {"bl": bl, "status": "no_fields", "synced": 0}
@@ -372,10 +497,8 @@ def sync_all(modifier: str = "auto") -> Dict[str, Any]:
 
 def sync_single_row(id: int, modifier: str = "auto") -> Dict[str, Any]:
     """
-    单条记录手动调用飞驼：
-    1) 先按 billNo（表的 bl）查询
-    2) 失败/无数据则按 containerNo + carrierCode(ship_co) + portCode(pol) + isExport=E 重试
-    3) 命中后回写 url 及六个日期字段，并返回回写结果
+    单条记录手动调用飞驼：按统一单一报文（9 字段）请求一次，命中后回写 url 及六个日期字段。
+    不再「先提单后柜号」二次回退——billNo / containerNo / carrierCode / portCode 一次带齐。
     """
     from app.services.inventory.container_service import get_container
 
@@ -387,39 +510,43 @@ def sync_single_row(id: int, modifier: str = "auto") -> Dict[str, Any]:
     if row.get("flag") is not None and int(row["flag"]) == 100:
         return {"success": False, "id": id, "message": "该记录已完成(flag=100)，请先重置后再调用"}
 
-    bl = (row.get("bl") or "").strip()
-    container_no = (row.get("container_no") or "").strip()
-    carrier_code = (row.get("ship_co") or "").strip() or "auto"
-    # 起始港需转成飞驼 portCode（NINGBO->CNNGB、SHENZHEN->CNSHK）
-    pol_raw = (row.get("pol") or "").strip()
-    port_code = to_feituo_port_code(pol_raw)
+    kwargs = _payload_from_row(row)
+    container_no = kwargs["container_no"]
+    if not kwargs["bill_no"] and not container_no:
+        return {"success": False, "id": id, "mode": None, "message": "缺少提单号与集装箱号，无法查询"}
 
-    result = None
-    mode = None
-    # 方式一：提单号
-    if bl:
-        try:
-            result = query_tracking(bl)
-            if result:
-                mode = "billNo"
-        except Exception as e:
-            logger.warning("记录 %s billNo(%s) 查询异常：%s", id, bl, e)
+    mode = "billNo" if kwargs["bill_no"] else "containerNo"
+    payload = build_tracking_payload(**kwargs)
+    try:
+        q = execute_query(payload, mode=mode)
+    except Exception as e:
+        logger.warning("记录 %s 查询异常：%s", id, e)
+        return {"success": False, "id": id, "mode": mode, "message": f"查询失败：{e}"}
 
-    # 方式二：柜号 + 船公司 + 起运港
-    if not result and container_no:
-        try:
-            result = query_by_container(container_no, carrier_code, port_code)
-            if result:
-                mode = "containerNo"
-        except Exception as e:
-            logger.warning("记录 %s containerNo(%s) 查询异常：%s", id, container_no, e)
+    status_code = q.get("status_code")
+    fw_msg = q.get("message") or ""
+    result = q.get("result")
 
     if not result:
+        # 20001=订阅成功，但飞驼目前没有该柜的新轨迹数据（常见于已完成/已还柜的柜）——这不是失败：
+        # 绝不能覆盖现有轨迹，也应在把消息如实告诉前台（无新数据），而不是笼统报「调用失败」。
+        if status_code == 20001:
+            return {
+                "success": False,
+                "no_data": True,
+                "id": id,
+                "mode": mode,
+                "status_code": status_code,
+                "message": "飞驼订阅成功，暂无新的轨迹数据（该柜可能已完成或数据尚未更新），已保留现有轨迹",
+            }
+        if status_code == 40000:
+            return {
+                "success": False, "id": id, "mode": mode, "status_code": status_code,
+                "message": f"飞驼拒绝查询：{fw_msg}" if fw_msg else "飞驼拒绝查询",
+            }
         return {
-            "success": False,
-            "id": id,
-            "mode": mode,
-            "message": "两种方式均未查询到轨迹数据",
+            "success": False, "id": id, "mode": mode, "status_code": status_code,
+            "message": "未查询到轨迹数据" + (f"（{fw_msg}）" if fw_msg else ""),
         }
 
     fields = parse_tracking(result, container_no)

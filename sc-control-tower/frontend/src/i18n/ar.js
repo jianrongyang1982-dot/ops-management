@@ -237,6 +237,7 @@ export const ar = {
     logTime: 'الوقت',
     remark: 'ملاحظات',
     export: 'تصدير',
+    today: 'اليوم', yesterday: 'أمس', last7: 'آخر أسبوع', last30: 'آخر شهر', last90: 'آخر 3 أشهر',
   },
   online: {
     total: 'المتصلون',

@@ -178,9 +178,21 @@ def next_sn() -> int:
     return int((row or {}).get("max_sn") or 0) + 1
 
 
+def _normalize_codes(data: Dict[str, Any]) -> Dict[str, Any]:
+    """编码列落地前统一转大写：集装箱号 / 提单号 / 船公司(carrierCode)。
+
+    飞驼接口 carrierCode 大小写敏感，人工录入与导入都统一为大写，避免查不到轨迹。
+    """
+    for key in ("container_no", "bl", "ship_co"):
+        v = data.get(key)
+        if isinstance(v, str) and v.strip():
+            data[key] = v.strip().upper()
+    return data
+
+
 def create_container(data: Dict[str, Any], creator: str) -> Dict[str, Any]:
     """新增记录：未传 sn 时自动取 MAX(sn)+1，前端无需填写序号"""
-    data = dict(data)
+    data = _normalize_codes(dict(data))
     if has_col("sn") and not data.get("sn"):
         data["sn"] = next_sn()
     sql, params = build_insert(data, creator)
@@ -195,6 +207,7 @@ def create_container(data: Dict[str, Any], creator: str) -> Dict[str, Any]:
 
 
 def update_container(data: Dict[str, Any], id: int, modifier: str = "") -> Optional[Dict[str, Any]]:
+    data = _normalize_codes(dict(data))
     sql, params = build_update(data, id, modifier)
     if not sql:
         return fetch_one(f"SELECT * FROM {TABLE} WHERE id=%s", (id,))
@@ -282,6 +295,13 @@ def query_containers(
         where.append(DELAY_COND)
     elif delay == "no":
         where.append(f"NOT ({DELAY_COND})")
+
+    # 订舱取消独立筛选：yes=仅看飞驼判定已取消(booking_status=CANCELLED)，no=仅看未取消
+    booking_cancelled = filters.get("booking_cancelled")
+    if booking_cancelled == "yes":
+        where.append("UPPER(booking_status)='CANCELLED'")
+    elif booking_cancelled == "no":
+        where.append("(booking_status IS NULL OR UPPER(booking_status)<>'CANCELLED')")
 
     where_sql = " AND ".join(where) if where else "1=1"
     total = fetch_one(f"SELECT COUNT(*) AS cnt FROM {TABLE} WHERE {where_sql}", tuple(params))["cnt"]
