@@ -156,13 +156,15 @@ function resetSearch() {
 async function loadData() {
   loading.value = true
   try {
-    const res: any = await personnelApi.list({
+    const params: any = {
       keyword: keyword.value.trim(),
-      accounttype: accounttype.value,
-      status: status.value,
       page: page.value,
       page_size: pageSize.value,
-    })
+    }
+    // 空值不发送，避免后端把空串当参数（422）
+    if (accounttype.value !== '') params.accounttype = accounttype.value
+    if (status.value !== '') params.status = status.value
+    const res: any = await personnelApi.list(params)
     rows.value = res.items || []
     total.value = res.total || 0
   } finally {

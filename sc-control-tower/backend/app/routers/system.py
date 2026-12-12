@@ -121,13 +121,16 @@ class ResetPasswordIn(BaseModel):
 @router.get("/personnel")
 def api_personnel(
     keyword: str = "",
-    accounttype: Optional[int] = None,
-    status: Optional[int] = None,
+    accounttype: Optional[str] = None,
+    status: Optional[str] = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=500),
     current_user: dict = Depends(get_current_user),
 ):
-    """人员列表：账号 / 姓名 / 账号类型 / 状态过滤，按账号分页。"""
+    """人员列表：账号 / 姓名 / 账号类型 / 状态过滤，按账号分页。
+
+    accounttype / status 用 str 接收（前端清空时会传空串），由服务层安全转 int。
+    """
     _require_admin(current_user)
     return personnel_svc.list_personnel(keyword, accounttype, status, page, page_size)
 
