@@ -156,8 +156,12 @@ def list_personnel(
     status: Optional[int] = None,
     page: int = 1,
     page_size: int = 20,
+    postcodes: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """人员列表：账号 / 姓名过滤，按账号维度分页（同账号多行合并）。"""
+    """人员列表：账号 / 姓名过滤，按账号维度分页（同账号多行合并）。
+
+    postcodes：按岗位编码集合过滤（含子树），命中任一岗位即纳入。
+    """
     where = ["a.dbsplitcode = '1'"]
     params: List[Any] = []
 
@@ -171,6 +175,14 @@ def list_personnel(
     if status is not None and _s(status) != "":
         where.append("a.status = %s")
         params.append(int(status))
+    codes = [_s(c) for c in (postcodes or []) if _s(c)]
+    if codes:
+        ph = ",".join(["%s"] * len(codes))
+        where.append(
+            f"EXISTS (SELECT 1 FROM {T_ADP} p WHERE p.usercode = a.usercode "
+            f"AND p.dbsplitcode = '1' AND p.postcode IN ({ph}))"
+        )
+        params.extend(codes)
     wsql = " AND ".join(where)
 
     try:
@@ -275,8 +287,31 @@ def reset_password(usercode: str, operator: str = "") -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # 岗位查询（只读，ent_post；统一过滤 dbsplitcode='1'）
 # ---------------------------------------------------------------------------
+def _position_person_sets() -> Dict[str, set]:
+    """各岗位编码 → 在 account(dbsplitcode=1) 范围内持有该岗位的去重账号集合。"""
+    rows = fetch_all(
+        f"""
+        SELECT p.postcode AS postcode, p.usercode AS usercode
+        FROM {T_ADP} p
+        JOIN {T_ACCOUNT} a ON a.usercode = p.usercode AND a.dbsplitcode = '1'
+        WHERE p.dbsplitcode = '1'
+        """
+    )
+    m: Dict[str, set] = {}
+    for r in rows:
+        pc = _s(r.get("postcode"))
+        uc = _s(r.get("usercode"))
+        if not pc or not uc:
+            continue
+        m.setdefault(pc, set()).add(uc)
+    return m
+
+
 def list_positions(keyword: str = "") -> Dict[str, Any]:
-    """岗位列表（只读）：按岗位编码/名称过滤，返回扁平列表供前端组树。"""
+    """岗位列表（只读）：按岗位编码/名称过滤，返回扁平列表供前端组树。
+
+    count 为该岗位（含全部下级）覆盖的去重人数；total_accounts 为在册人员总数。
+    """
     where = ["dbsplitcode = '1'"]
     params: List[Any] = []
     kw = _s(keyword)
@@ -294,22 +329,49 @@ def list_positions(keyword: str = "") -> Dict[str, Any]:
         """,
         tuple(params),
     )
-    # 上级名称映射（用全量岗位，避免过滤后上级名缺失）
-    name_by_code = {
-        _s(r.get("postcode")): _s(r.get("postname"))
-        for r in fetch_all(f"SELECT postcode, postname FROM {T_POST} WHERE dbsplitcode = '1'")
-    }
+    # 全量岗位：上级名称映射 + 子级索引（避免过滤后上级/子树缺失）
+    all_posts = fetch_all(
+        f"SELECT postcode, postname, parentcode FROM {T_POST} WHERE dbsplitcode = '1'"
+    )
+    name_by_code = {_s(r.get("postcode")): _s(r.get("postname")) for r in all_posts}
+    children: Dict[str, List[str]] = {}
+    for r in all_posts:
+        pc = _s(r.get("postcode"))
+        pp = _s(r.get("parentcode"))
+        if pc and pp and pp not in ("", "0"):
+            children.setdefault(pp, []).append(pc)
+
+    person_sets = _position_person_sets()
+
+    def subtree_count(code: str) -> int:
+        seen = set()
+        persons: set = set()
+        stack = [code]
+        while stack:
+            c = stack.pop()
+            if not c or c in seen:
+                continue
+            seen.add(c)
+            persons |= person_sets.get(c, set())
+            stack.extend(children.get(c, []))
+        return len(persons)
 
     items: List[Dict[str, Any]] = []
     for r in rows:
         pc = _s(r.get("parentcode"))
+        code = _s(r.get("postcode"))
         items.append({
-            "postcode": _s(r.get("postcode")),
+            "postcode": code,
             "postname": _s(r.get("postname")),
             "parentcode": pc,
             "parentname": "" if pc in ("", "0") else name_by_code.get(pc, ""),
             "postlevel": int(r.get("postlevel") or 0),
             "isdir": int(r.get("isdir") or 0),
             "status": int(r.get("status") or 0),
+            "count": subtree_count(code),
         })
-    return {"items": items, "total": len(items)}
+
+    total_accounts = int(fetch_one(
+        f"SELECT COUNT(DISTINCT usercode) AS n FROM {T_ACCOUNT} WHERE dbsplitcode = '1'"
+    )["n"])
+    return {"items": items, "total": len(items), "total_accounts": total_accounts}
