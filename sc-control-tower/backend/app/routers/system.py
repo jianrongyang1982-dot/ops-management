@@ -145,3 +145,13 @@ def api_personnel_reset_password(
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.get("/positions")
+def api_positions(
+    keyword: str = "",
+    current_user: dict = Depends(get_current_user),
+):
+    """岗位查询（只读，不能删除/修改）。"""
+    _require_admin(current_user)
+    return personnel_svc.list_positions(keyword)

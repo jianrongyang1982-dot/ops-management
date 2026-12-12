@@ -58,6 +58,7 @@ export const MENU_ITEM_AR = {
   '/system/permission': 'تكوين صلاحيات القوائم',
   '/system/data-permission': 'إدارة صلاحيات البيانات',
   '/system/personnel': 'استعلام الموظفين',
+  '/system/positions': 'استعلام الوظائف',
   '/system/ocean-query-log': 'سجل استعلام الشحن البحري',
   '/system/air-query-log': 'سجل استعلام الشحن الجوي',
 }

@@ -60,10 +60,18 @@
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('personnel.colPost')" min-width="260">
+          <el-table-column :label="t('personnel.colPost')" min-width="240">
             <template #default="{ row }">
               <template v-if="row.posts.length">
                 <el-tag v-for="p in row.posts" :key="p" size="small" class="cell-tag">{{ p }}</el-tag>
+              </template>
+              <span v-else class="muted">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('personnel.colDept')" min-width="200">
+            <template #default="{ row }">
+              <template v-if="row.depts.length">
+                <el-tag v-for="d in row.depts" :key="d" size="small" type="success" class="cell-tag">{{ d }}</el-tag>
               </template>
               <span v-else class="muted">—</span>
             </template>

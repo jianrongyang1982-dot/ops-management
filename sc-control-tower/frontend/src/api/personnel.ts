@@ -17,4 +17,6 @@ export const personnelApi = {
   }) => api.get(`${BASE}/personnel`, { params }),
   /** 重置密码为统一初始密码 */
   resetPassword: (usercode: string) => api.post(`${BASE}/personnel/reset-password`, { usercode }),
+  /** 岗位查询（只读） */
+  positions: (keyword = '') => api.get(`${BASE}/positions`, { params: { keyword } }),
 }

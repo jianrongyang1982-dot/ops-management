@@ -31,6 +31,7 @@ from app.core.database import execute, fetch_all, fetch_one
 T_ACCOUNT = "ucsdb.account"
 T_ADP = "ucsdb.ent_account_dept_post"
 T_POST = "ucsdb.ent_post"
+T_DEPT = "ucsdb.ent_dept"
 T_STAFF = "bidb.ops_staff_type_cfg"
 
 #: 重置密码后的统一初始密码
@@ -85,6 +86,33 @@ def _posts_map(codes: List[str]) -> Dict[str, List[str]]:
             continue
         lst = out.setdefault(code, [])
         if name not in lst:  # 去重（同一岗位可能挂在多个部门下重复出现）
+            lst.append(name)
+    return out
+
+
+def _depts_map(codes: List[str]) -> Dict[str, List[str]]:
+    """按账号聚合部门名称（去重、主岗部门在前）。"""
+    if not codes:
+        return {}
+    ph = ",".join(["%s"] * len(codes))
+    rows = fetch_all(
+        f"""
+        SELECT e.usercode, d.deptname, e.ismain
+        FROM {T_ADP} e
+        LEFT JOIN {T_DEPT} d ON d.deptcode = e.deptcode AND d.dbsplitcode = '1'
+        WHERE e.dbsplitcode = '1' AND e.usercode IN ({ph})
+        ORDER BY e.usercode, e.ismain DESC, e.id
+        """,
+        tuple(codes),
+    )
+    out: Dict[str, List[str]] = {}
+    for r in rows:
+        code = _s(r.get("usercode"))
+        name = _s(r.get("deptname"))
+        if not code or not name:
+            continue
+        lst = out.setdefault(code, [])
+        if name not in lst:
             lst.append(name)
     return out
 
@@ -181,6 +209,7 @@ def list_personnel(
 
     codes = [_s(r.get("usercode")) for r in rows]
     posts_map = _posts_map(codes)
+    depts_map = _depts_map(codes)
     staff_map = _staff_types_map(codes)
 
     items: List[Dict[str, Any]] = []
@@ -199,6 +228,7 @@ def list_personnel(
             "entrydate": _dt(r.get("entrydate")),
             "resigndate": _dt(r.get("resigndate")),
             "posts": posts_map.get(code, []),
+            "depts": depts_map.get(code, []),
             "staff_types": staff_map.get(code, []),
         })
 
@@ -240,3 +270,46 @@ def reset_password(usercode: str, operator: str = "") -> Dict[str, Any]:
         "updated": len(rows),
         "default_password": DEFAULT_RESET_PASSWORD,
     }
+
+
+# ---------------------------------------------------------------------------
+# 岗位查询（只读，ent_post；统一过滤 dbsplitcode='1'）
+# ---------------------------------------------------------------------------
+def list_positions(keyword: str = "") -> Dict[str, Any]:
+    """岗位列表（只读）：按岗位编码/名称过滤，返回扁平列表供前端组树。"""
+    where = ["dbsplitcode = '1'"]
+    params: List[Any] = []
+    kw = _s(keyword)
+    if kw:
+        where.append("(postcode LIKE %s OR postname LIKE %s)")
+        params.extend([f"%{kw}%", f"%{kw}%"])
+    wsql = " AND ".join(where)
+
+    rows = fetch_all(
+        f"""
+        SELECT postcode, postname, parentcode, postlevel, isdir, status
+        FROM {T_POST}
+        WHERE {wsql}
+        ORDER BY codefullpath, postcode
+        """,
+        tuple(params),
+    )
+    # 上级名称映射（用全量岗位，避免过滤后上级名缺失）
+    name_by_code = {
+        _s(r.get("postcode")): _s(r.get("postname"))
+        for r in fetch_all(f"SELECT postcode, postname FROM {T_POST} WHERE dbsplitcode = '1'")
+    }
+
+    items: List[Dict[str, Any]] = []
+    for r in rows:
+        pc = _s(r.get("parentcode"))
+        items.append({
+            "postcode": _s(r.get("postcode")),
+            "postname": _s(r.get("postname")),
+            "parentcode": pc,
+            "parentname": "" if pc in ("", "0") else name_by_code.get(pc, ""),
+            "postlevel": int(r.get("postlevel") or 0),
+            "isdir": int(r.get("isdir") or 0),
+            "status": int(r.get("status") or 0),
+        })
+    return {"items": items, "total": len(items)}

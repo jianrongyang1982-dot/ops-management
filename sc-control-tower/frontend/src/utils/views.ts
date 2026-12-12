@@ -51,6 +51,7 @@ import SystemPermission from '../views/system/SystemPermission.vue'
 import SystemMenu from '../views/system/SystemMenu.vue'
 import DataPermission from '../views/system/DataPermission.vue'
 import PersonnelQuery from '../views/system/PersonnelQuery.vue'
+import PositionQuery from '../views/system/PositionQuery.vue'
 import SystemOperationLog from '../views/system/SystemOperationLog.vue'
 import SystemLogManage from '../views/system/SystemLogManage.vue'
 import SystemAnnouncement from '../views/system/SystemAnnouncement.vue'
@@ -174,6 +175,7 @@ export const VIEW_MAP: Record<string, any> = {
   '/system/menu-config': SystemMenu,
   '/system/data-permission': DataPermission,
   '/system/personnel': PersonnelQuery,
+  '/system/positions': PositionQuery,
   // 飞驼查询日志：已拆分为海运 / 空运两个日志页（旧单一菜单已停用，路径仍指向海运日志以兼容）
   '/system/ocean-query-log': OceanQueryLog,
   '/system/air-query-log': AirQueryLog,
