@@ -65,6 +65,11 @@
             <el-form-item :label="t('master.shopName')">
               <el-input v-model="nameKw" :placeholder="t('master.shopNameHint')" clearable @keyup.enter="loadData" />
             </el-form-item>
+            <el-form-item :label="t('master.companyName')">
+              <el-select v-model="filterCompany" clearable filterable :placeholder="t('master.all')">
+                <el-option v-for="o in companyOpts" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+            </el-form-item>
             <el-form-item :label="t('master.shopBrand')">
               <el-select v-model="filterBrand" clearable :placeholder="t('master.all')">
                 <el-option v-for="o in brandOpts" :key="o.value" :label="o.label" :value="o.value" />
@@ -78,6 +83,11 @@
             <el-form-item :label="t('master.shopClass')">
               <el-select v-model="filterClass" clearable :placeholder="t('master.all')">
                 <el-option v-for="o in classOpts" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="t('master.shopLevel')">
+              <el-select v-model="filterLevel" clearable :placeholder="t('master.all')">
+                <el-option v-for="o in levelOpts" :key="o.value" :label="o.label" :value="o.value" />
               </el-select>
             </el-form-item>
             <el-form-item :label="t('master.tradeArea')">
@@ -177,9 +187,11 @@ const page = ref(1)
 const pageSize = ref(50)
 const codeKw = ref('')
 const nameKw = ref('')
+const filterCompany = ref('')
 const filterBrand = ref('')
 const filterStatus = ref('')
 const filterClass = ref('')
+const filterLevel = ref('')
 const filterArea = ref('')
 const loading = ref(false)
 const exporting = ref(false)
@@ -210,6 +222,8 @@ function toOpts(field: string): Option[] {
 const brandOpts = computed<Option[]>(() => toOpts('brand'))
 const statusOpts = computed<Option[]>(() => toOpts('shopstatus'))
 const classOpts = computed<Option[]>(() => toOpts('shopclass'))
+const levelOpts = computed<Option[]>(() => toOpts('shoplevel'))
+const companyOpts = computed<Option[]>(() => toOpts('company'))
 const areaOpts = computed<Option[]>(() => toOpts('commercecircle'))
 
 /** 把编码值按字典转换为显示名称；format=date 时只保留日期部分 */
@@ -268,10 +282,13 @@ function buildCondition() {
   cond.add('scope', 'eq', scope.value)
   cond.add('code_kw', 'eq', codeKw.value.trim())
   cond.add('name_kw', 'eq', nameKw.value.trim())
+  // 公司名称：值取 payshopid，后端展开为 shop.entname 别名集合过滤
+  cond.add('company', 'eq', filterCompany.value)
   cond.addFilters({
     brand: filterBrand.value,
     shopstatus: filterStatus.value,
     shopclass: filterClass.value,
+    shoplevel: filterLevel.value,
     commercecircle: filterArea.value,
   })
   // node_key：左侧机构树节点（国家/城市/品牌），后端按前缀展开
@@ -347,9 +364,11 @@ function selectAll() {
 function reset() {
   codeKw.value = ''
   nameKw.value = ''
+  filterCompany.value = ''
   filterBrand.value = ''
   filterStatus.value = ''
   filterClass.value = ''
+  filterLevel.value = ''
   filterArea.value = ''
   page.value = 1
   loadData()

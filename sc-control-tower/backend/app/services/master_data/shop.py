@@ -20,16 +20,16 @@ _LABELS: Dict[str, str] = {
     "headshopid": "上级机构", "headshopidlist": "上级机构链", "deptlevelid": "机构层级",
     "lastflag": "是否末级", "shopstatus": "状态", "shoptype": "机构业态",
     "dctypeid": "配送中心", "shopform": "门店形式", "sizeclass": "面积等级",
-    "shopclass": "门店类别", "shoplevel": "门店级别", "commercecircle": "商圈",
-    "league": "加盟类型", "brand": "品牌", "pricegroup": "价格组",
+    "shopclass": "门店等级", "shoplevel": "门店店型", "commercecircle": "商圈",
+    "league": "加盟类型", "brand": "品牌", "pricegroup": "店群",
     "dcshopid": "配送中心编码", "fdcshopid": "前置仓编码", "workingfloor": "工作楼层",
     "openingtime": "开业时间", "closetime": "闭店时间", "businesshours": "营业时间",
     "isdelivery": "是否配送", "tobaccocounter": "烟柜数", "floorcount": "楼层数",
     "syjcnt": "收银机数", "workforce": "员工数", "acreage": "面积",
     "showsize": "陈列面积", "manager": "店长", "telephone": "电话", "email": "邮箱",
-    "zipcode": "邮编", "deliveryaddress": "送货地址", "deliveryphone": "送货电话",
+    "zipcode": "阿拉伯文地址", "deliveryaddress": "英文收货地址", "deliveryphone": "送货电话",
     "note": "备注", "fax": "城市编码", "entname": "公司名称",
-    "country": "国家", "city": "城市", "listedflag": "上市标志",
+    "country": "国家", "city": "阿拉伯文机构名称", "listedflag": "上市标志",
     "saletaxrate": "销售税率", "isagent": "是否代理", "acccurrency": "结算币种",
     "currencyprecision": "币种精度",
 }
@@ -51,6 +51,58 @@ SHOP_SCOPE_WHERE: Dict[str, str] = {
     "shop": "IFNULL(`shoptype`, '') <> '22'",
     "dc": "IFNULL(`shoptype`, '') = '22'",
 }
+
+# ---------------------------------------------------------------------------
+# 公司名称（payshop）→ shop.entname 别名映射
+# ---------------------------------------------------------------------------
+# 说明：shop 表没有 payshop 外键，entname 存的是公司名称文本，历史数据存在
+#       拼写 / 大小写 / 标点 / 别名差异，无法与 mdmbasedb.payshop.payshopname
+#       严格相等匹配。故以 payshopid 为键维护其对应的 shop.entname 取值集合，
+#       前端下拉选项来自 payshop，后端按该映射展开为 entname IN (...) 过滤。
+#       新增公司或发现别名时，在对应 payshopid 下补充 entname 取值即可。
+COMPANY_ENTNAME_MAP: Dict[str, List[str]] = {
+    # MUMUSO GENERAL TRADING. L.L.C
+    "001": [
+        "MUMUSO GENERAL TRADING. L.L.C",
+        "MUMUSO GENERAL TRADING LLC",
+        "MUMUSO GENERAL TRADING. LLC",
+    ],
+    # TRIANGLE SIGN GIFT TRADING L.L.C
+    "002": ["TRIANGLE SIGN GIFT TRADING L.L.C"],
+    # BLACK FORTUNE INVESTMENTS L.L.C
+    "003": [
+        "BLACK FORTUNE INVESTMENTS L.L.C",
+        "BLACK FORTUNE INVESTMENT LLC",
+        "BLACK FORTUNE INVESTMENTS LL.C",
+        "Black fortune LLC",
+        "Black Fortune LLC",
+    ],
+    # OM_BLACK FORTUNE INVESTMENTS L.L.C（暂无门店）
+    "004": [],
+    # BHR_BLACK FORTUNE W.L.L
+    "005": ["BLACK FORTUNE W.L.L", "BHR_BLACK FORTUNE W.L.L"],
+    # ALSADAF TRADING COMPANY
+    "006": [
+        "AL-SADAF TRADING COMPANY",
+        "AL SADAF TRADING LLC",
+        "ALSADAF TRADING COMPANY",
+    ],
+    # SEIRA MIDDLE EAST TRADING L.L.C（暂无门店）
+    "007": [],
+    # THAMEEN INVESTMENT ONE PERSON  COMPANY L.L.C
+    "098": ["THAMEEN INVESTMENT ONE PERSON  COMPANY L.L.C"],
+    # DUMARQUES (L.L.C)
+    "099": ["DUMARQUES\u00a0(L.L.C)", "DUMARQUES (L.L.C)"],
+}
+
+
+def company_entnames(payshopid: Any) -> List[str]:
+    """payshopid -> 该公司的 shop.entname 取值集合；未命中返回空列表。"""
+    key = str(payshopid or "").strip()
+    if not key:
+        return []
+    return list(COMPANY_ENTNAME_MAP.get(key, []))
+
 
 
 def _node_where(node_key: str, field_names: set) -> Tuple[List[str], List[Any]]:
@@ -110,6 +162,17 @@ def _where_hook(params: Dict[str, Any], field_names: set) -> Tuple[List[str], Li
         nc, na = _node_where(nk, field_names)
         clauses.extend(nc)
         args.extend(na)
+
+    # 公司名称过滤：前端选 payshopid，展开为 shop.entname 别名集合
+    company = str(params.get("company") or "").strip()
+    if company and "entname" in field_names:
+        names = company_entnames(company)
+        if names:
+            clauses.append("`entname` IN (%s)" % ", ".join(["%s"] * len(names)))
+            args.extend(names)
+        else:
+            # 未命中映射（该公司暂无门店或未登记别名）：返回空集
+            clauses.append("1 = 0")
     return clauses, args
 
 
@@ -145,14 +208,19 @@ def shop_lookups() -> Dict[str, Dict[str, str]]:
     """
     门店编码字段 -> {code: name} 映射，供前端把编码显示为名称。
     覆盖：
-      shopclass       门店等级   mdmbasedb.shopClass
-      shoplevel       门店店型   mdmbasedb.shopLevel
-      brand           门店品牌   mdmbasedb.shopBrand
+      shopclass       门店等级   mdmbasedb.shopclass   (shopclassid/shopclassname)
+      shoplevel       门店店型   mdmbasedb.shoplevel   (shoplevelid/shoplevelname)
+      league          加盟类型   mdmbasedb.shopleague  (shopleagueid/shopleaguename)
+      sizeclass       面积等级   mdmbasedb.shopscale   (shopscaleid/shopscalename)
+      shopform        门店形式   mdmbasedb.retailform  (rfid/rfname)
+      brand           门店品牌   mdmbasedb.shopbrand
+      commercecircle  商圈       mdmbasedb.tradearea
       shoptype        机构业态   glsdb.lookupitem SHOPTYPE
       shopstatus      机构状态   glsdb.lookupitem SHOPSTATUS
-      commercecircle  商圈       mdmbasedb.tradeArea
       country         国家       mdmbasedb.orignArea（一级）
       fax             城市       glsdb.lookupitem CITY
+      company         公司名称   mdmbasedb.payshop     (payshopid/payshopname)
+      pricegroup      店群       mdmbasedb.shopgrp     (shopgrpid/shopgrpname)
     """
     out: Dict[str, Dict[str, str]] = {}
 
@@ -165,12 +233,15 @@ def shop_lookups() -> Dict[str, Dict[str, str]]:
         n = str(name).strip() if name is not None else ""
         out.setdefault(field, {})[val] = n or val
 
-    # 三张主数据字典表
+    # 主数据字典表（表名一律小写，兼容 Linux 大小写敏感）
     table_defs = (
-        ("shopclass", "mdmbasedb.shopClass", "shopclassid", "shopclassname"),
-        ("shoplevel", "mdmbasedb.shopLevel", "shoplevelid", "shoplevelname"),
-        ("brand", "mdmbasedb.shopBrand", "shopbrandid", "shopbrandname"),
-        ("commercecircle", "mdmbasedb.tradeArea", "tradeareaid", "tradeareaname"),
+        ("shopclass", "mdmbasedb.shopclass", "shopclassid", "shopclassname"),
+        ("shoplevel", "mdmbasedb.shoplevel", "shoplevelid", "shoplevelname"),
+        ("league", "mdmbasedb.shopleague", "shopleagueid", "shopleaguename"),
+        ("sizeclass", "mdmbasedb.shopscale", "shopscaleid", "shopscalename"),
+        ("shopform", "mdmbasedb.retailform", "rfid", "rfname"),
+        ("brand", "mdmbasedb.shopbrand", "shopbrandid", "shopbrandname"),
+        ("commercecircle", "mdmbasedb.tradearea", "tradeareaid", "tradeareaname"),
     )
     for field, table, id_col, name_col in table_defs:
         try:
@@ -210,6 +281,30 @@ def shop_lookups() -> Dict[str, Dict[str, str]]:
         )
         for r in rows:
             put("country", r.get("c"), r.get("n"))
+    except Exception:
+        pass
+
+    # 公司名称：mdmbasedb.payshop -> {payshopid: payshopname}
+    try:
+        rows = db.fetch_all(
+            "SELECT payshopid AS c, payshopname AS n FROM mdmbasedb.payshop "
+            "WHERE dbsplitcode = %s ORDER BY payshopid",
+            (c.DB_SPLIT_CODE,),
+        )
+        for r in rows:
+            put("company", r.get("c"), r.get("n"))
+    except Exception:
+        pass
+
+    # 店群：mdmbasedb.shopgrp -> {shopgrpid: shopgrpname}
+    # 注意：店铺引用的部分店群 dbsplitcode 为空，故此处不加拆分码过滤，
+    #       保证 255 家门店的 pricegroup 均能显示名称。
+    try:
+        rows = db.fetch_all(
+            "SELECT shopgrpid AS c, shopgrpname AS n FROM mdmbasedb.shopgrp"
+        )
+        for r in rows:
+            put("pricegroup", r.get("c"), r.get("n"))
     except Exception:
         pass
 

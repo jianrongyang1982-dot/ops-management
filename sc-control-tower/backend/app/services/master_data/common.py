@@ -388,6 +388,8 @@ def _build_where(entity: str, params: Dict[str, Any], raw_cols: List[Dict[str, A
 CONDITION_PARAM_FIELDS = {
     "keyword", "code_kw", "name_kw", "barcode_kw", "greenlabel_kw",
     "style_no_kw", "color_no_kw", "cat_node", "node_key", "scope",
+    # 门店按公司名称（payshop）过滤：值为 payshopid，由门店 where 钩子展开为 entname 别名集合
+    "company",
 }
 
 # 树节点 / 作用域类参数：值原样转交实体 where 钩子

@@ -1,0 +1,884 @@
+# 非商品全流程管控 — 需求文档
+
+> 版本：**v1.3**（双向单据：物料退回 / 物料领用；统一登录按岗位分菜单；物料码为主数据核心）
+> 日期：2026-12-12
+> 目标工程：`D:\WestlakeGroup\code\BlackFortune\sc-control-tower`
+> 需求来源：`SOP_退回仓库_中文版.pptx`（**WH-SOP-001** v1.0）+ 2026-12-12 业务流程口述（两轮）
+> 代码基线：`backend/app`（FastAPI）+ `frontend/src`（Vue3 + Element Plus）+ `mobile/`（uni-app Android）
+> 模块代号：`nmg`（Non-Merchandise Goods）｜表前缀 `ops_nmg_*`｜接口 `/api/nmg`
+> 说明：本文只做需求与设计，**不含任何已执行的数据库变更**；DDL/菜单脚本由项目方执行。
+
+## 修订记录
+
+| 版本 | 关键变化 |
+|---|---|
+| v1.0 | 退回主线（寄回仓库）；6 类物品；无标签、无移动端 |
+| v1.1 | 改为**上门取货**；件级一物一码；A4 标签；安卓三岗；托盘与库位 |
+| v1.2 | 范围收窄：非商品**无集装箱、无在途、无到港**；库存**不读 WMS**，自建唯一账；新增零期建账 |
+| **v1.3** | **双向单据**（物料退回 / 物料领用）；**统一登录 + 按岗位分菜单组**；**6 个分类各建物料码**，申请单以物料码为行；申请单跟踪**5 个时间点** |
+| **v1.4** | 新增**物料分类维护**（分类可增改停用，物料必须归属分类）；申请单行新增**「需要存放多久」**，到期日按申请时填写的天数计算 |
+| **v1.5** | **PDA 验收细化**（记录验收时间、扫门店标签带出单号/门店/类型、确认数量、按数量生成标签并打印、贴标绑托盘、上架到 `cmcell.cellno`）；库位主数据改为只读 `iscewmsdb.cmcell` |
+
+## v1.5 修订要点
+
+| 事项 | 结论 |
+|---|---|
+| 验收时间 | 新增**验收开始时间**与**验收完成时间**；与「物流收货时间」（物流收下货）区分开 |
+| 扫门店标签 | 扫随货标签条码 → 反查**申请单号 + 门店 + 单据类型（退回/领用）+ 分类**，PDA 直接显示 |
+| 数量确认 | PDA 上确认实收数量（逐件扫或按批确认），差异必填原因 |
+| 标签生成 | **按确认数量生成 N 张库存标签**（一件一张），条码沿用原件码；标签损坏可重生成并记录替换关系 |
+| 打印 | PDA 直接调打印（蓝牙/系统打印服务）或入待打印队列，打印留痕 |
+| 贴标与托盘 | 标签贴到物料 → 扫托盘标签 → **物料标签与托盘关联**（一件一托，可多件一托） |
+| 上架 | 叉车扫托盘 → 扫货架库位 → **库位号取 `iscewmsdb.cmcell.cellno`** |
+| 库位主数据 | 只读镜像 `iscewmsdb.cmcell`（`shopid + cellno`），**仍不读 WMS 库存表** `invcellqty` |
+
+## v1.4 修订要点（上一版）
+
+| 事项 | 结论 |
+|---|---|
+| 物料分类 | **独立主数据**：可新增/编辑/停用/排序，维护「分类码 + 编码前缀 + 默认库区 + 默认存放天数 + 标签版式」 |
+| 物料归属分类 | 物料主数据**必须选一个分类**，物料码前缀取自分类；分类下可反查该分类全部物料 |
+| 存放时长 | 申请单**行级**新增 `storage_days`（需要存放多久），默认取物料/分类默认值，可改 |
+| 到期计算 | **到期日 = 收货日期 + 申请时填写的 `storage_days`**（不再统一按 180 天） |
+| 超限控制 | 超过 `max_storage_days`（默认 365）需仓库主管审批；未填不允许提交 |
+
+## v1.3 修订要点（上一版）
+
+| 事项 | 结论 |
+|---|---|
+| 登录 | **所有人统一登录**，不区分申请方账号；进系统后**按岗位看到不同菜单组** |
+| 单据 | 只做一种单据：**申请单**。用 `apply_type` 区分 **`RETURN` 物料退回**（门店/办公室 → 仓库）与 **`ISSUE` 物料领用**（仓库 → 门店） |
+| 分类 | **6 类**：家具 / 二手家具 / 展示架 / 横幅 / 促销商品 / 门店暂存商品。**每类单独建物料码** |
+| 申请单行 | **物料码 + 数量**（不再自由录入文字）；一件一码由物料码派生 |
+| 时间点 | 申请单时间 / 调度时间 / 取货时间 / 物流收货时间 / 物流完成时间，**5 个时间点全留痕**，状态由时间点驱动 |
+| 菜单 | 按岗位分成 6 个菜单组：申请 / 物流作业 / 仓库作业 / 库存与处置 / 基础数据 / 看板 |
+
+---
+
+## 0. 一页摘要
+
+非商品（家具、二手家具、展示架、横幅、促销商品、门店暂存商品）在系统里**一件记录都没有**：不走集装箱、没有在途、没有到港，WMS 也只管商品。现在的做法是打电话、发微信、手写清单，东西拉回仓库堆在角落，**多少、在哪、还能不能用，没人说得清**。
+
+本需求用**一张申请单 + 一个物料码 + 五个时间点**把它管住：
+
+```
+门店/办公室 ──[物料退回申请]──► 调度派单 ──► 司机上门取件 ──► 仓库收货验收 ──► 托盘上架
+仓库 ──────[物料领用申请]──► 门店经理批准 ──► 调度派车 ──► 仓库拣货出库 ──► 门店签收
+```
+
+五个时间点贯穿全程：**申请单时间 → 调度时间 → 取货时间 → 物流收货时间 → 物流完成时间**。谁卡住了，看时间轴就知道。
+
+一条主线：**一个物料码管身份，五个时间点管进度，扫码管数量。**
+
+---
+
+## 1. 背景与目标
+
+### 1.1 业务背景
+
+公司在中东（UAE / Bahrain / Oman）经营零售门店，门店、办公室、工程部使用的**家具、展示架、横幅、促销物料**属于非商品，不计入销售库存，但占用真实仓储与预算。特点：
+
+- **不走集装箱、没有在途、没有到港**：采购后直接送仓或留在门店，系统里从来没有记录；
+- 在门店 / 办公室 / 活动 / 展会之间**双向流动**：既从门店退回仓库，也从仓库领用到门店；
+- 同一件物品可能「退回 2–3 次、领用 2–3 次」，**一件展示架的一生要能查出来**；
+- 退回时状况差异极大（全新 / 二手 / 损坏 / 过时 / 可再用 / 待报废），处置路径完全不同；
+- 门店还有**暂存商品**（顾客退换、下架待处理），同样要回仓，但不能混进非商品库存；
+- 没有台账就没有责任；财务与审计要求处置有书面授权、有凭证。
+
+### 1.2 现状盘点（代码实测）
+
+| 环节 | 现有能力 | 缺口 |
+|---|---|---|
+| 非商品记录 | **无**。全库检索只有 `transit_containers.cargotype` 这个「商品柜/非商柜」标记，与本模块无关 | 无物料码、无分类字典 |
+| 在途 / 到港 | **不适用**。非商品不走集装箱 | 无需对接，不做 |
+| 库存 | 5 个报表读 WMS `iscewmsdb.invcellqty`，只覆盖商品 | 非商品库存**无任何账**，不能复用 WMS 表 |
+| 退回 / 领用 | 无（TMS 设计完成、未开发） | 无申请单、无派单、无接单、无取货确认 |
+| 标签 / 条码 | 无 | 无物料码、无件码、无标签模板、无打印 |
+| 托盘 / 上架 | 无（WMS `omscanpack` 属商品打包作业） | 无托盘台账、无库位绑定 |
+| 状态跟踪 | 无 | 无时间点、无 SLA、无超时提醒 |
+| 处置 / 期限 | 无 | 无审批、无 180 天/90 天 |
+
+> 结论：从「申请」到「上架」，系统覆盖率为 **0/8**；库存必须由本模块**自建唯一账**。
+
+### 1.3 目标
+
+| 编号 | 目标 | 可衡量结果 |
+|---|---|---|
+| G1 | 一张单管两个方向 | 退回与领用同一套申请单，仅 `apply_type` 不同，报表可合可分 |
+| G2 | 物料有码 | 6 个分类各有物料码体系，申请单行必须选物料码，不允许自由文字 |
+| G3 | 一物可追 | 每件物品有件码（物料码派生），从入库到处置全链路可查 |
+| G4 | 进度可看 | 5 个时间点自动打点，任一张单卡在哪一步一目了然 |
+| G5 | 标签可裁 | A4 打印、按分类分版、留裁切间距与裁切线 |
+| G6 | 库存可信 | 数量只能由单据与扫码驱动，件数=台账=托盘内件数，日终自检 |
+| G7 | 处置受控 | 报废/转移/再利用必须审批，无批准单不出库 |
+| G8 | 期限受控 | **到期日按申请时填写的存放天数计算**（默认 180 天），到期锁定，90 天生成复查任务 |
+
+### 1.4 非目标
+
+- 不做非商品**采购寻源与供应商管理**（沿用现有采购流程）；
+- 不做**固定资产折旧与账务凭证**（只记标准成本用于核销金额）；
+- **不做在途跟踪、不做到港节点、不接集装箱数据**；
+- **不读 WMS 库存表**（`invcellqty`），非商品库存由本模块自建唯一账；**库位主数据例外**，只读 `cmcell.cellno`；
+- 不做自研 PDA 硬件方案（安卓端用相机扫码，兼容蓝牙 PDA）。
+
+---
+
+## 2. 范围
+
+### 2.1 两类单据
+
+| `apply_type` | 名称 | 方向 | 发起方 | 终点 |
+|---|---|---|---|---|
+| `RETURN` | **物料退回** | 门店 / 办公室 / 工程部 → 仓库 | 门店、办公室、工程部 | 验收 → 托盘 → 上架 |
+| `ISSUE` | **物料领用** | 仓库 → 门店 | 门店（工程部/办公室可代提） | 拣货出库 → 门店签收 |
+
+> 两类单据**共用**：单号规则、物料码、件码、标签、派单任务、5 个时间点、状态机、台账与流水。差异只在作业环节（退回要验收上架，领用要拣货签收）。
+
+### 2.2 六个分类（每类单独建物料码）
+
+> 分类是**可维护的主数据**（见 F-00），下表是一期初始化值。
+
+| 分类码 | 分类 | 编码前缀 | 典型物品 | 默认库区 | 默认存放天数 | 标签版式 |
+|---|---|---|---|---|---|---|
+| `FURN` | 家具 | `FURN` | 桌椅、柜体、沙发、货架 | `NEW` | 180 | L-FURN |
+| `UFURN` | 二手家具 | `UFURN` | 已使用过、可再用的家具 | `USED` | 180 | L-UFURN |
+| `DISP` | 展示架 | `DISP` | 展台、模特、层板、灯箱架 | `NEW` / `USED` | 180 | L-DISP |
+| `SIGN` | 横幅 | `SIGN` | 门头、横幅、灯箱片、易拉宝 | `MKT` | 120 | L-SIGN |
+| `PROMO` | 促销商品 | `PROMO` | 促销台、赠品陈列、活动道具 | `MKT` | 90 | L-PROMO |
+| `TEMP` | 门店暂存商品 | `TEMP` | 顾客退换、下架待处理商品 | `TEMP`（独立） | 90 | L-TEMP |
+
+> **二手家具独立成类**（不再靠「等级 B」推断）：新建家具一律 `FURN`；退回时判定为可再用的旧家具，转入 `UFURN` 物料（保留原 `FURN` 件的追溯链），台账与报表分开统计。
+> **分类可扩展**：后续要加办公设备、耗材等，直接在「物料分类」页新增即可，无需改代码；**编码前缀一经使用不可修改**（否则已生成的物料码会失效）。
+
+### 2.3 发起方
+
+| 发起方 | 可发起的单据 | 场景 |
+|---|---|---|
+| **门店** | 物料退回、物料领用 | 撤场、换季、装修、闭店、顾客退换暂存；缺道具/物料需领用 |
+| **工程部** | 物料退回、物料领用 | 门店装修/改造拆下的家具与道具；施工用料领用 |
+| **办公室** | 物料退回、物料领用 | 搬迁、淘汰、活动结束；办公物料领用 |
+
+### 2.4 覆盖组织与主数据
+
+- 仓库：`glsdb.lookupitem`（`lookupid='WH'`，现 `YIWU` / `SHANGHAI`）；
+- **货架库位**：`iscewmsdb.cmcell`（`shopid + cellno`，**只读镜像**，库位号即 `cellno`）；
+- 门店 / 地点：`mdmbasedb.shop`（`shopid`）、`mdmbasedb.place`（`placeid`）；
+- 人员与岗位：`ucsdb.account` + `ucsdb.ent_account_dept_post`（`ismain=1`）→ `ucsdb.ent_post.postname`；
+- 部门：`ucsdb` 部门表（工程部 / 办公室 / 物流部）。
+
+### 2.5 不在范围
+
+销售商品的正常库存、调拨与退货，仍走 WMS / 现有库存报表 / 运输模块，与本模块**互不读写**。
+
+---
+
+## 3. 编码规则
+
+| 对象 | 规则 | 示例 | 说明 |
+|---|---|---|---|
+| **物料码** | `{分类前缀}{4位流水}` | `FURN0001`、`UFURN0012`、`TEMP0003` | 按分类独立流水；一个型号一个码 |
+| **件码** | `{物料码}-{3位序号}` | `FURN0001-001` | 一件一码，条码内容即件码（Code128） |
+| 申请单号 | `NM-{RT\|IS}-YYYYMMDD-####` | `NM-RT-20261212-0007` | RT=退回、IS=领用 |
+| 任务号 | `NM-TK-YYYYMMDD-####` | `NM-TK-20261212-0003` | 两类单据共用任务池 |
+| 验收单号 | `NM-RC-YYYYMMDD-####` | — | 仅退回方向 |
+| 上架单号 | `NM-PT-YYYYMMDD-####` | — | 仅退回方向 |
+| 出库单号 | `NM-OT-YYYYMMDD-####` | — | 仅领用方向 |
+| 托盘码 | `PLT{6位}` | `PLT000123` | 预印标签，可复用 |
+| 库位码 | `{cellno}`（来自 `iscewmsdb.cmcell`） | `A010203` | 仓-库区-排-层-位 |
+| 处置单号 | `NM-DS-YYYYMMDD-####` | — | — |
+| 复查单号 | `NM-RV-YYYYMMDD-####` | — | — |
+
+等级字典（SOP 第 7 页，不可增删）：
+
+| 等级 | 名称 | 判定标准 | 允许去向 |
+|---|---|---|---|
+| A | 全新 | 未使用且状况良好 | `NEW` |
+| B | 二手 / 良好 | 曾使用过，安全且可再利用 | `USED` |
+| C | 损坏 | 已损坏或需维修 | `REPAIR` / `QUAR` |
+| D | 过时 | 已过时或不再需要 | `HOLD` |
+| E | 营销物品（可再用） | 可重复使用的横幅、展架、促销物品 | `MKT` |
+| F | 营销物品（报废） | 损坏或无法使用的营销物品 | `HOLD` |
+
+---
+
+## 4. 统一登录与菜单组
+
+### 4.1 登录与身份
+
+- **所有人统一登录**（复用现有 `ucsdb.account` + 现有登录页/Token），不建第二套账号，不分「申请端/仓库端」；
+- 登录后按 `usercode` 解析**主岗位**（`ent_account_dept_post.ismain=1` → `ent_post.postname`），映射到角色；
+- 角色 → **菜单组**：只显示该角色有权访问的菜单组，看不到的菜单不渲染（**后端同时校验接口权限**，不能靠前端藏）；
+- 一个人可同时具备多个角色（取并集），例如仓库主管既看到「仓库作业」也看到「库存与处置」。
+
+### 4.2 角色 → 菜单组
+
+| 角色 | 判定（岗位映射 `ops_nmg_role_cfg`） | 可见菜单组 |
+|---|---|---|
+| 申请方（门店 / 办公室 / 工程部） | 默认所有人 | ① 非商品申请（只看自己的单） |
+| 物流调度 | `NMG_DISPATCHER` | ② 物流作业、⑥ 看板 |
+| 司机 | `NMG_DRIVER` | ② 物流作业（我的任务，仅安卓） |
+| 验收员 | `NMG_RECEIVER` | ③ 仓库作业（收货验收、托盘绑定） |
+| 叉车司机 | `NMG_FORKLIFT` | ③ 仓库作业（上架、移库） |
+| 仓库主管 | `NMG_WH_SUPERVISOR` | ②③④ 全部 + 审核/授权 |
+| 运营 | `NMG_OPS_REVIEWER` | ④ 库存与处置（复查、处置申请） |
+| 管理层 | `NMG_MGMT_APPROVER` | ④ 处置终审、⑥ 看板 |
+| 系统管理员 | `ops_role.is_admin=1` | ⑤ 基础数据 + 全部 |
+
+### 4.3 菜单组与菜单
+
+| 组 | 组名 | 菜单 | 主要角色 |
+|---|---|---|---|
+| `nmg-apply-group` | ① 非商品申请 | 物料退回申请、物料领用申请、我的申请 | 申请方 / 全部 |
+| `nmg-logistics-group` | ② 物流作业 | 派单调度、任务跟踪（PC）；我的任务（安卓） | 调度 / 司机 |
+| `nmg-warehouse-group` | ③ 仓库作业 | 收货验收、托盘绑定、上架作业、出库拣货 | 验收员 / 叉车 / 主管 |
+| `nmg-stock-group` | ④ 库存与处置 | 库存台账、在店在用、处置核销、期限与复查 | 主管 / 运营 / 管理层 |
+| `nmg-basic-group` | ⑤ 基础数据 | **物料分类**、物料主数据、分类与标签、库区库位、参数配置、角色映射 | 管理员 |
+| `nmg-dashboard-group` | ⑥ 看板 | 非商品看板 | 主管 / 管理层 |
+
+> `group_sort`：申请 36、物流 37、仓库 38、库存与处置 39、基础数据 40、看板 41（紧随「集装箱 30」之后）。
+
+---
+
+## 5. 业务流程
+
+### 5.1 物料退回（`RETURN`）
+
+```
+① 门店/办公室/工程部 发起退回申请（选物料码 + 数量 + 存放天数 + 拍照）
+        │  申请单时间 apply_time
+        ▼
+② 打印 A4 随货标签 → 贴到物品上（标签条码 = 件码，可反查申请单号与门店）
+        ▼
+③ 物流调度派单给司机            ── 调度时间 dispatch_time
+        ▼
+④ 司机安卓接单 → 到店扫码取件 → 拍照 → 交接确认
+        │  取货时间 pickup_time
+        ▼
+⑤ 送达仓库 → 物流收下货、放入暂存区   ── 物流收货时间 receive_time
+        ▼
+⑥ 物流开始验收                    ── 验收开始时间 inspect_start_time
+   ├─ 扫门店标签 → PDA 显示：申请单号 / 门店 / 类型（退回）/ 分类 / 申请数量
+   ├─ 逐件扫码确认实收数量（差异必填原因）
+   └─ 定级 A–F、拍缺陷照
+        ▼
+⑦ 按确认数量生成 N 张库存标签 → 打印 → 贴到物料上
+        │  验收完成时间 inspect_end_time
+        ▼
+⑧ 扫托盘标签 → 物料标签与托盘关联（可多件一托）
+        ▼
+⑨ 叉车司机扫托盘 → 扫货架库位（cellno）→ 上架   ── 物流完成时间 complete_time
+        ▼
+   库存台账 → 按申请填写的存放天数到期 → 90 天复查 → 处置
+```
+
+### 5.2 物料领用（`ISSUE`）
+
+```
+① 门店发起领用申请（选物料码 + 数量 + 用途 + 需求日期）
+        │  申请单时间 apply_time
+        ▼
+② 门店经理批准 → 仓库核查库存（全部有货 / 部分有货 / 无货）
+        ▼
+③ 物流调度派车                    ── 调度时间 dispatch_time
+        ▼
+④ 仓库拣货出库（扫件码/整托扫）    ── 取货时间 pickup_time
+        ▼
+⑤ 装车送达门店
+        ▼
+⑥ 门店签收（核数量与状况，差异登记）── 物流收货时间 receive_time
+        ▼
+⑦ 关单                          ── 物流完成时间 complete_time
+        ▼
+   在店在用台账（谁在用、在哪、多少）→ 下次退回时核销
+```
+
+### 5.3 五个时间点（两类单据共用）
+
+| 时间点 | 字段 | 退回（`RETURN`）含义 | 领用（`ISSUE`）含义 | 由谁触发 |
+|---|---|---|---|---|
+| 申请单时间 | `apply_time` | 提交退回申请 | 提交领用申请 | 申请方 |
+| 调度时间 | `dispatch_time` | 调度派单给司机 | 调度派车 | 物流调度 |
+| 取货时间 | `pickup_time` | 司机到店取件完成 | 仓库拣货出库完成 | 司机 / 仓管 |
+| 物流收货时间 | `receive_time` | **物流收下货、放入暂存区** | 门店签收确认 | 验收员 / 门店 |
+| 物流完成时间 | `complete_time` | 上架完成 | 关单 | 叉车 / 系统 |
+
+**验收辅助时间点（仅退回方向）**
+
+| 时间点 | 字段 | 含义 | 用途 |
+|---|---|---|---|
+| 验收开始时间 | `inspect_start_time` | 物流人员点「开始验收」 | 计算验收耗时、卡在验收环节的预警 |
+| 验收完成时间 | `inspect_end_time` | 验收提交、标签打印完成 | 与 `receive_time` 一起算「收货→验收完成」时长 |
+
+> 五个主时间点与两个验收时间点**全部自动打点、不可手改**（补录需主管授权并留痕）；每段都有 SLA 阈值，超时进提醒与看板。
+> **「物流收货」与「验收」是两件事**：货到了先收下（`receive_time`），再开始验收（`inspect_start_time`），中间可能有排队，这段等待时长要单独考核。
+
+### 5.4 状态机（统一）
+
+```
+draft 草稿
+  └─► submitted 已提交        (apply_time)
+        └─► dispatched 已调度  (dispatch_time)
+              └─► picked 已取货 (pickup_time)
+                    └─► received 已收货 (receive_time)          ← 物流收下货，进暂存区
+                          └─► inspecting 验收中 (inspect_start_time)
+                                └─► inspected 验收完成 (inspect_end_time)  ← 标签已生成并打印
+                                      └─► completed 已完成 (complete_time)  ← 已绑托、已上架
+    任一环节 ─► cancelled 已取消（调度/主管权限，留痕）
+    异常分支 ─► exception 异常（少件/多件/损坏/拒收），处理后回到原流程
+```
+
+子状态（不改主状态，用于作业细分）：
+- 退回：`received` → `inspecting` → `inspected` → `palletized 已绑托` → `stored 已上架` → `completed`
+- 领用：`approved 已批准` → `checked 已核查` → `picked 已拣货` → `signed 已签收` → `completed`
+
+---
+
+## 6. 标签与条码体系
+
+### 6.1 两次打印，一个条码
+
+| 时机 | 标签 | 内容 | 目的 |
+|---|---|---|---|
+| 申请提交后 | **随货标签** | 分类、条码、件码、物料码、物品名（中/英）、数量、单号、日期 | 贴到物品上，司机与验收员扫码核对 |
+| 验收/出库确认后 | **库存标签** | 上述全部 + 托盘码、库区、经办人、日期 | 入库标识，上架、盘点、领用扫码 |
+
+**条码内容不变**（同一个件码），避免二次贴码串码。
+
+### 6.2 A4 版式（默认参数，可在「分类与标签」页调整）
+
+| 参数 | 默认值 |
+|---|---|
+| 纸张 | A4 210 × 297 mm，页边距 10 mm |
+| 标签尺寸 | 90 × 40 mm |
+| 每页排布 | 2 列 × 6 行 = **12 张/页** |
+| 标签间距 | 横向 10 mm、纵向 6 mm（**留白便于裁剪**） |
+| 裁切辅助 | 标签间虚线裁切线 + 剪刀标记（可关） |
+| 分版规则 | **按分类分组、每类单独起页**；同分类连续排布 |
+| 打印内容 | 条码（Code128，高 ≥ 10 mm）+ 件码明文 + 分类（中/英）+ 物品名 + 数量 + 单号 + 日期 |
+| 颜色 | 默认黑白可打；分类用文字/图标/边框区分，**不依赖彩色打印机** |
+
+### 6.3 六套版式
+
+| 版式 | 分类 | 字段差异 |
+|---|---|---|
+| L-FURN | 家具 | 加「尺寸 / 是否可拆装」 |
+| L-UFURN | 二手家具 | 加「成色 / 原门店」，**边框加「二手」标识** |
+| L-DISP | 展示架 | 加「所属品牌 / 门店」 |
+| L-SIGN | 横幅 | 加「尺寸 / 是否可重复使用」 |
+| L-PROMO | 促销商品 | 加「活动名称 / 有效期」 |
+| L-TEMP | 门店暂存商品 | 加「商品条码 / 顾客单号」，**边框加「暂存」标识** |
+
+### 6.4 打印实现
+
+- **PC / 浏览器**：HTML + CSS `@page { size: A4; margin: 10mm }` + `window.print()`，一次生成整页 PDF；
+- **安卓端**：验收后打印走「生成 PDF → 系统打印服务 / 蓝牙便携打印机（可选）」；无打印机支持「稍后打印」，标签入待打印队列；
+- **留痕**：`ops_nmg_label_print_log`（谁、何时、哪批件、哪套模板、第几次打印），防重复贴码。
+
+---
+
+## 7. 功能需求
+
+### F-00 物料分类维护 `/nonmerch/category`（PC，基础数据）
+
+- **目的**：分类先立起来，物料才能归属；分类决定编码前缀、默认库区、默认存放天数与标签版式。
+- **操作**：新增、编辑、停用、排序、查看分类下物料清单。
+- **字段**：`category_code`（分类码，唯一，如 `FURN`）、`category_name` / `category_name_en`、`code_prefix`（编码前缀）、`is_merchandise`（是否商品，`TEMP`=1）、`default_zone`、`default_storage_days`、`label_tpl`、`sort_no`、`status`、`remark`。
+- **校验**：
+  - 分类码与前缀**全局唯一**，且前缀不能是其他分类前缀的前缀（避免 `FURN` 与 `FURN2` 混淆）；
+  - **已有物料的分类不可改前缀**、不可删除（只能停用）；
+  - 停用分类后，其物料不可用于新单据，历史单据不受影响；
+  - 分类码创建后不可修改（物料码已按它生成）。
+- **验收**：新增分类后立即出现在物料维护的下拉里；分类详情页能列出该分类全部物料与库存件数。
+
+### F-01 物料主数据 `/nonmerch/item`（PC，基础数据）
+
+- **目的**：物料**必须归属一个分类**，并按分类前缀自动生成物料码，申请单只能选物料码。
+- **操作**：新增（先选分类）、编辑、停用、Excel 导入、按分类/关键字查询、查看该物料库存与流转。
+- **字段**：`item_code`（自动生成，不可改）、`category_code`（**必选**）、`item_name` / `item_name_en`、`spec`、`dimension`、`unit`、`brand`、`std_cost` + `currency`、`is_reusable`、`default_storage_days`（空则取分类默认）、`photo_url`、`status`、`remark`。
+- **校验**：未选分类不允许保存；编码按分类独立流水、不可重复不可修改；停用后不可用于新单据，历史单据仍显示；`TEMP` 类物料需填「商品条码」（如有）。
+- **验收**：选「家具」保存后自动得 `FURN00xx`；选「二手家具」得 `UFURN00xx`；停用物料在申请单下拉中消失；分类与物料为多对一关系，不可跨分类改挂（需停用后重建）。
+
+### F-02 物料退回申请 `/nonmerch/return`（PC + 安卓）
+
+- **目的**：门店/办公室/工程部把物品退回仓库的唯一入口。
+- **操作**：新建（选发起方与地点）→ 逐行选**物料码 + 数量 + 需要存放多久** → 拍现状照片 → 填退回原因与期望取货日期 → 提交 → 打印随货标签。
+- **头字段**：`apply_no`、`apply_type=RETURN`、`source_type`（`STORE`/`ENGINEERING`/`OFFICE`）、`source_place`、`apply_dept`、`applicant`、`apply_time`、`expect_pick_date`、`reason`、`status`。
+- **行字段**：`item_code`、`item_name`、`qty`、**`storage_days`（需要存放天数）**、`condition_declared`、`photo_urls`、`remark`。
+- **校验**：至少 1 行；数量 ≥ 1；**`storage_days` 必填，1 ≤ 值 ≤ `max_storage_days`（默认 365），超过需仓库主管审批**；`storage_days` 默认带出物料 → 分类 → 全局（180/120/90）三级回退值；每行至少 1 张照片；`expect_pick_date ≥ 今天`；提交后行不可删（可作废并留痕）；提交即按 `qty` 生成件码。
+- **验收**：提交后件码与标签立即可打印；门店只能看到本店单据；`apply_time` 自动写入；**验收上架后到期日 = 收货日 + 该行 `storage_days`**，不同行可以是不同到期日。
+
+### F-03 物料领用申请 `/nonmerch/issue`（PC + 安卓）
+
+- **目的**：门店/工程部/办公室从仓库领用物品的唯一入口。
+- **操作**：新建 → 选地点 → 逐行选物料码 + 申请数量 + **预计使用多久** → 填用途与需求日期 → 提交 → 门店经理批准 → 仓库核查库存。
+- **头字段**：`apply_no`、`apply_type=ISSUE`、`source_type`、`source_place`、`applicant`、`apply_time`、`need_date`、`purpose`、`manager_approver`、`manager_approve_time`、`wh_checker`、`wh_check_time`、`wh_check_result`（`ALL`/`PART`/`NONE`）、`status`。
+- **行字段**：`item_code`、`qty_apply`、`qty_stock`（核查带出）、`qty_issue`、**`storage_days`（预计在店使用天数）**、`pallet_code`（拣货带出）、`remark`。
+- **校验**：未批准不可核查；`wh_check_result=NONE` 不可派车；`qty_issue > qty_stock` 拦截；拣货必须扫件码（或整托扫）；`storage_days` 默认取物料/分类值（领用默认 365）。
+- **验收**：核查结果与 SOP P14 表单一致（全部有货/部分有货/无货）；批准人、核查人、时间齐全；**在店到期日 = 门店签收日 + 该行 `storage_days`**，超期进「在店超期」提醒。
+
+### F-04 标签打印 `/nonmerch/label`（PC 为主）
+
+- **操作**：按申请单/批次选件 → 选「随货标签」或「库存标签」→ 预览 A4 版面 → 打印 / 导出 PDF → 记日志。
+- **校验**：重复打印提示「已打印 N 次」；已上架件不允许再打随货标签；同分类连续、跨分类换页。
+- **验收**：2×6 排布、间距 10/6 mm、有裁切线；6 套版式与分类一一对应。
+
+### F-05 派单调度 `/nonmerch/task`（PC）
+
+- **目的**：把申请单变成司机任务，`dispatch_time` 由此产生。
+- **操作**：按区域/日期/方向筛选待派单 → 批量选中 → 指派司机 → 生成任务 → 改派/取消。
+- **字段**：`task_no`、`direction`（`PICKUP`/`DELIVERY`）、`driver_code`、`plan_date`、`shop_list`、`status`、`dispatch_time`。
+- **校验**：同一申请单不可重复派单；`ISSUE` 单未批准/未核查不可派；取消需填原因并回退申请单状态。
+- **验收**：派单瞬间写入 `dispatch_time`；司机端只显示自己的任务。
+
+### F-06 司机取货 / 配送 `/nonmerch/pickup`（安卓）
+
+- **目的**：上门取件（退回）或送货到店（领用），`pickup_time` 由此产生。
+- **操作**：任务列表 → 接单 → 到店/到仓打卡（GPS）→ 逐件扫码 → 拍照（全景 + 每件）→ 交接人确认 → 完成。
+- **字段**：`task_id`、`scan_time`、`gps`、`photos`、`handover_by`、`picked_qty`、`diff_reason`。
+- **校验**：扫码件数 ≠ 申请件数必须选原因（`SHORT`/`EXTRA`/`NOT_FOUND`/`DAMAGED`）并说明；未拍照不可提交；离线可暂存、联网补传。
+- **验收**：完成即写 `pickup_time`；异常自动把申请单置 `exception` 并通知调度。
+
+### F-07 物流收货与 PDA 验收 `/nonmerch/receive`（安卓为主 + PC）
+
+> 这是整个模块最核心的作业环节，分「收货」与「验收」两段，**两段时间分别记录**。
+
+**第 1 段：物流收货（货到了先收下）**
+
+- 司机把货送到仓库暂存区，验收员在 PDA 点「确认收货」，选择申请单（或扫任意一件带出整单）→ 写 `receive_time`，单据状态 `received`。
+- 校验：只能收「已取货」的单；收货不等于验收，**此时库存仍为 0**，货只在暂存区（`RECV`）实物堆放。
+
+**第 2 段：PDA 验收（8 步，逐屏引导）**
+
+| 步 | 操作 | 系统行为 |
+|---|---|---|
+| 1 | 点「开始验收」 | 写 `inspect_start_time`，状态 `inspecting`，锁定该单（其他人不能再验） |
+| 2 | **扫门店贴的标签** | 解析件码 → **反查并显示：申请单号、门店/部门、单据类型（物料退回）、分类（如"门店暂存商品 TEMP"）、物料名、申请数量** |
+| 3 | 连续扫件 | 每扫一件计数 +1；同一件重复扫提示「已扫过」；扫到非本单的件提示「不属于本单」 |
+| 4 | 确认数量 | 显示「申请 N / 实收 M」，`M ≠ N` 必须选原因（少件/多件/损坏/找不到）并填说明 |
+| 5 | 定级 A–F | 逐件或整批定级；C/D/F 必传照片；可改库区建议值 |
+| 6 | **按确认数量生成标签** | 生成 M 张库存标签（一件一张），条码沿用原件码；原标签破损可「重生成」并记录 `replace_of` |
+| 7 | **打印标签** | 蓝牙打印机 / 系统打印服务 / 入待打印队列；打印写 `label_print_log` |
+| 8 | 提交 | 写 `inspect_end_time`；回写 `expire_date = 收货日 + storage_days`、`review_due_date`；库存进 `QUAR` 待检区 |
+
+**字段**：`receive_no`、`apply_id`、`apply_no`（扫码带出）、`store_id`/`source_place`（扫码带出）、`apply_type`（扫码带出）、`category_code`（扫码带出）、`piece_code`、`qty_declared`、`qty_received`、`grade`、`defect_desc`、`repair_required`、`photo_urls`、`zone_code`、`inspector`、`inspect_start_time`、`inspect_end_time`、`storage_days`（只读，来自申请行，主管可调）。
+
+**校验**：
+- 扫的标签必须属于**本仓待验收**的单，否则拒绝；
+- 未扫码的件不能出现在验收清单（防口头清点）；
+- 实收 ≠ 申请必须填差异原因，且差异件进 `exception` 待处理；
+- 生成标签数量 = 确认数量，不允许手工多打；
+- 打印失败可重打，但 `print_count` 累加并提示。
+
+**验收**：PDA 上能完整走完 8 步；扫一件即显示单号/门店/类型；生成的标签数量与实收一致；`receive_time` 与 `inspect_start_time` 之间存在等待时长可用于考核。
+
+### F-08 标签生成与托盘绑定 `/nonmerch/pallet`（安卓 + PC）
+
+- **操作**：验收确认数量后 → 生成 M 张库存标签 → 打印 → **贴到物料上** → 扫托盘标签 → 逐件扫物料标签绑定（或整托扫）→ 封盘。
+- **字段**：`pallet_code`、`piece_codes[]`、`sealed_at`、`operator`、`print_no`。
+- **校验**：一件只能挂一个托盘；托盘必须存在且未封盘；封盘后不可加件（需解封权限）；标签未打印不允许绑托（可参数关闭）。
+- **验收**：托盘详情列出全部件与标签号；重复绑定立即报错；一个托盘可放多件、可跨物料，但**不可跨库区**。
+
+### F-09 上架 / 出库拣货 `/nonmerch/putaway`（安卓，双向）
+
+- **退回方向（上架）**：扫托盘标签 → 系统推荐库区（按等级）→ **扫货架库位（`cmcell.cellno`）** → 确认 → 写 `complete_time`，托盘状态 `STORED`。
+- **领用方向（出库）**：按领用单拣货 → 扫件码（或扫托盘整托）→ 生成出库单 → 扣减库存 → 写 `pickup_time`。
+- **校验**：库位必须存在于 `cmcell` 镜像且状态可用；`NEW`/`USED`/`MKT`/`TEMP`/`QUAR`/`REPAIR`/`HOLD` 分区不得混放；一个库位可放多托，但同库位不允许混放不同库区；拣货件必须在库且未被锁定。
+- **验收**：台账可按「库位(cellno) → 托盘 → 件」下钻；错放库区被拦截；扫到不存在的 `cellno` 提示「库位不存在，请核对货架标签」。
+
+### F-10 库存台账与在店在用 `/nonmerch/stock`（PC）
+
+- **在库台账**：按仓/库区/库位/分类/等级/库龄/托盘查询；移库；导出。
+- **在店在用**：按门店查「领用出去还没退回」的件（谁在用、领用日期、已用天数）。
+- **校验**：数量只读，只能由单据/扫码变更；`HOLD`/`QUAR` 库存被锁定，不可被领用占用。
+- **验收**：超过各自 `expire_date` 的件标红；在店件超过 `store_expire_date` 提示回收。
+
+### F-11 处置核销 `/nonmerch/disposal`（PC）
+
+- **操作**：从 `HOLD`/`REPAIR` 发起 → 选处置方式（报废/转移/再利用/捐赠/变卖）→ 审批 → 执行（凭证号 + 附件）→ 核销。
+- **校验**：未批准不可执行；必须上传凭证；`NEW`/`USED`/`MKT` 不允许直接处置（须先转 `HOLD`）；超金额阈值加管理层终审。
+- **验收**：核销后件状态 `disposed`，托盘清空，流水完整。
+
+### F-12 期限与复查 `/nonmerch/review`（PC）
+
+- **操作**：系统按周期生成复查单 → 运营实地核查 → 逐件给决定（保留/处置）→ 提交 → 生成处置待办。
+- **校验**：必须覆盖范围内全部件；**已超过各自 `expire_date` 的件强制填升级说明**；未决策不可提交。
+- **验收**：到期前 15 天提醒；超期未复查的件禁止领用/转移。
+
+### F-13 非商品看板 `/nonmerch/dashboard`（PC）
+
+- 在库件数/金额（按分类、仓、库区）、库龄分布、**在店在用件数**、**5 时间点 SLA**（申请→调度、调度→取货、取货→收货、收货→完成：各段平均与超时数）、待办（待派单/待验收/待上架/待审批/待复查）、超期未处置金额。
+
+### F-14 参数与配置 `/nonmerch/settings`（PC）
+
+- **参数**：
+  - 存放时长：`default_storage_days`(180，全局回退值)、`max_storage_days`(365，超过需主管审批)、`store_max_days`(365，领用默认在店天数)、`temp_max_days`(90)；
+  - 复查：`review_interval_days`(90)、`review_warn_days`(15)；
+  - 处置：`disposal_amount_threshold`；
+  - 作业：`require_label_before_pick`、`require_photo_grades`(C,D,F)；
+  - SLA：`sla_dispatch_hours`=24、`sla_pickup_hours`=48、`sla_receive_hours`=24、`sla_complete_hours`=24。
+- **配置**：**物料分类**（含编码前缀、默认库区、默认存放天数、标签版式）、标签模板、库区库位、托盘登记、角色映射。
+
+---
+
+## 8. SOP 条款 → 系统控制点
+
+| # | SOP 条款（页） | 系统控制点 | 位置 |
+|---|---|---|---|
+| 1 | 未经核查不得计入可用库存（P2） | 验收后只进 `RECV`/`QUAR`，定级后才转可用区 | F-07/F-09 |
+| 2 | 状况良好也不得省略检验（P4） | 等级必填，A 级同样录检验记录 | F-07 |
+| 3 | 发运前须通知仓库（P5） | 申请单提交并派单才可上门 | F-02/F-05 |
+| 4 | 退回需提供描述及编码、数量、位置、原因、状况、日期（P5） | 物料码 + 数量 + 照片 + 原因 + 日期全必填 | F-02 |
+| 5 | 收取前须分类、清洁、贴标、打包、备清单（P5） | 标签打印为取货前置（可配强控） | F-04 |
+| 6 | 运输须取得交接确认、随货交付单据（P6） | 司机必须选交接人 + 拍照才可完成 | F-06 |
+| 7 | 收货须核对清单、清点、看外观、拍照、记差异（P6） | 扫码验收 + 差异说明 + 照片 | F-07 |
+| 8 | 按 A–F 六档分类并对应存放（P7） | 等级→库区映射，错放拦截 | F-07/F-09 |
+| 9 | 未经批准损坏/过时不得退可用库存（P7） | C 只能 `REPAIR`/`QUAR`，D/F 只能 `HOLD` | F-07 |
+| 10 | 须记录收货日期、参考号、编码、数量、状况、来源、库位、员工、照片（P8） | 字段全落表 + 详情页展示 | 数据模型 |
+| 11 | 新/旧分开、营销按分类分组、损坏过时隔离（P8） | 库区强制隔离，不可混放 | F-09 |
+| 12 | 损坏物品拍照存档、单独存放、主管审核（P9） | C 级必传照片 + 主管审核人 | F-07/F-11 |
+| 13 | 过时物品暂存待决定，未经批准不得再用（P9） | D 级进 `HOLD` 且锁定 | F-10 |
+| 14 | 处置须书面批准、记录数量、更新库存、留凭证（P9） | 审批 + 凭证 + 核销流水 | F-11 |
+| 15 | 未经授权不得丢弃、转移、核销、退回可用库存（P9） | 所有出库必须挂单据 | 全局 |
+| 16 | 七类单据归档可查（P10） | 单据系统化 + 附件 + PDF 导出 | 数据模型 |
+| 17 | 最长存放 6 个月（P12） | 申请时填存放天数（默认 180，上限可配），到期 `expire_date` 锁定 | F-02/F-12 |
+| 18 | 每 3–4 个月复查（P12） | 90 天生成复查单 | F-12 |
+| 19 | 复查须书面决定（P12） | 逐件 `decision` 必填 | F-12 |
+| 20 | 满 6 个月无决定须升级（P12） | 超期强制升级说明 + 通知管理层 | F-12 |
+| 21 | 无支持文件不得办理退回（P13） | 照片/清单必传 | F-02 |
+| 22 | 收货/转移/再利用/处置后必须更新库存（P13） | 每次变更写流水 | 服务层 |
+| 23 | 门店收货须核对数量与状况（P14） | 领用单签收差异必填说明 | F-03/F-06 |
+| 24 | （新增）物品须可识别、可追溯 | 物料码 + 件码 + 两次标签 + 打印日志 | F-01/F-04 |
+| 25 | （新增）物品须有确定存放位置 | 件必挂托盘、托盘必在库位 | F-08/F-09 |
+| 26 | （新增）进度须可查 | 5 个时间点自动打点 + SLA 超时提醒 | F-05~F-09 |
+
+---
+
+## 9. 数据模型（草案）
+
+> 全部建在 `bidb`，统一带 `entid / dbsplitcode / creator / createtime / modifier / modifytime`。
+> **DDL 脚本交付后由项目方执行**：`backend/sql/nmg_schema.sql` + `deploy/sql/bidb_nmg_menu.sql`。
+
+### 9.1 主数据与配置
+
+| 表 | 关键字段 | 唯一键 |
+|---|---|---|
+| `ops_nmg_category` | `category_code, category_name, category_name_en, code_prefix, is_merchandise, default_zone, **default_storage_days**, label_tpl, sort_no, status` | `category_code` |
+| `ops_nmg_item` | `item_code, category_code, item_name, item_name_en, spec, dimension, unit, brand, std_cost, currency, is_reusable, **default_storage_days**, photo_url, status` | `item_code` |
+| `ops_nmg_label_tpl` | `tpl_code, category_code, paper, label_w, label_h, cols, rows, gap_x, gap_y, show_cutline, fields_json` | `tpl_code` |
+| `ops_nmg_location` | **`iscewmsdb.cmcell` 的只读镜像**：`wh_code(=shopid), cellno, buffertype, cellhabitude, zone_code（本地映射）, is_available, sync_time` | `(wh_code, cellno)` |
+| `ops_nmg_zone_map` | `wh_code, cellno_prefix, zone_code` | `(wh_code, cellno_prefix)` |
+| `ops_nmg_pallet` | `pallet_code, wh_code, zone_code, **cellno**, status(FREE/OPEN/SEALED/STORED), piece_count, sealed_at` | `pallet_code` |
+| `ops_nmg_role_cfg` | `postcode, postname, role_code` | `(postcode, role_code)` |
+| `ops_nmg_param` | `param_key, param_value, remark` | `param_key` |
+
+### 9.2 申请单（双向共用一张表）
+
+| 表 | 关键字段 |
+|---|---|
+| `ops_nmg_apply` | `apply_no, apply_type(RETURN/ISSUE), source_type, source_place, apply_dept, applicant, apply_time, expect_pick_date, need_date, purpose, reason, manager_approver, manager_approve_time, wh_checker, wh_check_time, wh_check_result, dispatch_time, pickup_time, receive_time, complete_time, status, remark` |
+| `ops_nmg_apply_line` | `apply_id, item_code, item_name, qty_apply, qty_stock, qty_actual, **storage_days**, **storage_days_approved**, pallet_code, condition_declared, photo_urls, remark` |
+| `ops_nmg_piece` | `piece_code, item_code, origin_piece_code, apply_id, apply_line_id, status, grade, condition_declared, pallet_code, wh_code, zone_code, **cellno**, store_id, receive_time, **expire_date**, review_due_date, store_expire_date` |
+
+> `ops_nmg_piece.status`：`applied → picked → received → stored → in_store → returning → disposed`。一件物品的一生就是这张表的状态流转。
+> `expire_date = receive_time + apply_line.storage_days`（退回）；`store_expire_date = 签收时间 + storage_days`（领用）。
+
+### 9.3 作业单据
+
+| 表 | 关键字段 |
+|---|---|
+| `ops_nmg_task` | `task_no, direction(PICKUP/DELIVERY), driver_code, driver_name, plan_date, dispatch_time, accept_time, arrive_time, done_time, gps, status` |
+| `ops_nmg_task_apply` | `task_id, apply_id`（一任务多单） |
+| `ops_nmg_scan_log` | `task_id, piece_code, scan_type(PICK/RECEIVE/ISSUE/PUTAWAY), scan_time, photo_urls, diff_type, diff_reason` |
+| `ops_nmg_receive` / `_line` | `receive_no, apply_id, inspector, **inspect_start_time, inspect_end_time**, result` / `piece_code, qty_declared, qty_received, grade, defect_desc, repair_required, photo_urls, zone_code, pallet_code` |
+| `ops_nmg_putaway` | `putaway_no, pallet_code, **cellno**, zone_code, operator, putaway_time, status` |
+| `ops_nmg_outbound` / `_line` | `out_no, apply_id, operator, out_time, status` / `piece_code, qty` |
+| `ops_nmg_disposal` / `_line` | `ds_no, disposal_type, reason, apply_by, approver, approve_time, execute_time, voucher_no, status` / `piece_code, qty, cost_amount` |
+| `ops_nmg_review` / `_line` | `review_no, review_date, reviewer, status` / `piece_code, age_days, decision, decision_remark` |
+| `ops_nmg_label_print_log` | `print_no, biz_type(PICK/STOCK), apply_id, piece_codes, tpl_code, print_count, printer, operator, created_time` |
+
+### 9.4 库存与流水
+
+| 表 | 关键字段 | 说明 |
+|---|---|---|
+| `ops_nmg_stock` | `item_code, category_code, wh_code, zone_code, **cellno**, pallet_code, qty, qty_locked` | 按「物料+库区+库位+托盘」聚合 |
+| `ops_nmg_store_stock` | `item_code, store_id, qty, last_issue_time` | **在店在用**台账 |
+| `ops_nmg_stock_ledger` | `biz_type, biz_no, piece_code, from_zone/to_zone, from_location/to_location, qty_change, qty_before, qty_after, operator, created_time` | **唯一写入口**，禁止直接改数 |
+| `ops_nmg_flow_log` | `biz_type, biz_no, action, from_status, to_status, operator, content, created_time` | 全链路留痕 |
+| `ops_nmg_attachment` | `biz_type, biz_no, line_id, file_name, file_path, uploader` | 复用 `uploads` 模式 |
+
+### 9.5 与既有表关系（只读）
+
+仅读主数据与库位，**不读任何库存表、不读任何物流表**：
+
+| 既有对象 | 用途 | 读法 |
+|---|---|---|
+| **`iscewmsdb.cmcell`** | **货架库位主数据（`shopid + cellno`）** | 只读镜像到 `ops_nmg_location`，定时同步；上架扫 `cellno` 校验 |
+| `mdmbasedb.shop` / `mdmbasedb.place` | 门店与地点选择 | 实时只读 |
+| `glsdb.lookupitem`（`lookupid='WH'`） | 仓库下拉 | 实时只读 |
+| `ucsdb.account` / `ent_account_dept_post` / `ent_post` | 人员、部门与岗位（角色映射） | 实时只读 |
+| `bidb.ops_menu` / `ops_role` / `ops_role_menu` | 菜单与授权 | 实时只读 |
+
+> **边界说清楚**：库位**用 WMS 的 `cmcell.cellno`**（物理货架本来就在 WMS 里维护，不重复建一套），但**库存数量不读 `invcellqty`**——非商品的账只在 `ops_nmg_*`。
+> **明确不涉及**：`transit_containers`（集装箱）、`iscewmsdb.invcellqty` / `omscanpack`（WMS 库存与打包作业）。
+
+---
+
+## 10. 接口草案
+
+### 10.1 PC `/api/nmg`
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST/PUT | `/items` `/items/{id}` `/items/{id}/status` | 物料主数据 |
+| POST | `/items/import` | Excel 导入 |
+| GET/POST/PUT | `/categories` `/categories/{code}` `/categories/{code}/items` | **物料分类**维护 / 分类下物料 |
+| GET/POST/PUT | `/label-tpl` | 标签模板 |
+| GET/POST/PUT | `/apply` `/apply/{id}` | 申请单（`apply_type` 区分退回/领用） |
+| POST | `/apply/{id}/submit` `/approve` `/check-stock` `/cancel` | 提交 / 批准 / 核查库存 / 取消 |
+| GET | `/apply/timeline/{id}` | **5 时间点时间轴** |
+| POST | `/label/preview` `/label/print` | 标签预览 / 打印记日志 |
+| GET/POST | `/task` `/task/{id}/assign` `/cancel` | 派单 |
+| GET | `/receive` `/putaway` `/outbound` | 作业查询 |
+| GET | `/stock` `/store-stock` `/stock/export` | 在库 / 在店 / 导出 |
+| POST | `/stock/transfer` | 移库 |
+| GET/POST | `/disposals` `/approve` `/reject` `/execute` | 处置 |
+| GET/POST | `/reviews` `/reviews/generate` `/submit` | 复查 |
+| GET | `/dashboard/summary` `/dashboard/sla` `/dashboard/aging` | 看板（含 5 时间点 SLA） |
+| GET/PUT | `/params` `/zones` `/pallets` `/role-cfg` | 配置 |
+
+### 10.2 安卓 `/api/nmg/mobile`
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/tasks/mine` | 司机我的任务 |
+| POST | `/tasks/{id}/accept` `/arrive` `/done` | 接单 / 到店 / 完成（写 `pickup_time`） |
+| POST | `/scan/pick` `/scan/issue` | 取件扫码 / 拣货扫码 |
+| POST | `/photos` | 上传照片 |
+| GET | `/receive/pending` | 待验收列表（按仓，含「已收货未验收」） |
+| POST | `/receive/{applyId}/confirm-receive` | **确认收货**（写 `receive_time`，状态 `received`） |
+| POST | `/receive/{applyId}/start` | **开始验收**（写 `inspect_start_time`，状态 `inspecting`） |
+| POST | `/receive/scan-label` | **扫门店标签** → 返回 `{apply_no, store_id, store_name, apply_type, category_code, item, qty_declared}` |
+| POST | `/receive/confirm-qty` | 确认实收数量 + 差异原因 |
+| POST | `/receive/grade` | 逐件/整批定级 A–F |
+| POST | `/receive/gen-labels` | **按确认数量生成 N 张库存标签**（返回标签数据） |
+| POST | `/receive/print` | 打印（蓝牙/系统打印服务）并写打印日志 |
+| POST | `/receive/{applyId}/submit` | 提交验收（写 `inspect_end_time`，回写到期日） |
+| POST | `/pallet/bind` `/pallet/seal` | 物料标签绑托盘 / 封盘 |
+| GET | `/locations?keyword=` | 库位下拉（来自 `cmcell` 镜像） |
+| GET | `/putaway/recommend` | 推荐库区 |
+| POST | `/putaway/scan-pallet` `/putaway/scan-location` `/putaway/confirm` | 扫托盘 / 扫 cellno / 确认上架（写 `complete_time`） |
+| POST | `/sync/batch` | 离线补传（幂等：`piece_code + action`） |
+
+约定：认证复用 `get_current_user`；扫码统一返回 `{code, item, piece, apply_no, store, apply_type, category, qty_declared, status, message}`；离线队列本地暂存、联网批量补传。
+
+---
+
+## 11. 菜单与页面
+
+### 11.1 PC 菜单（6 个菜单组，见 4.3）
+
+| 组 | 菜单 | 路径 |
+|---|---|---|
+| ① 非商品申请 | 物料退回申请 | `/nonmerch/return` |
+| | 物料领用申请 | `/nonmerch/issue` |
+| | 我的申请 | `/nonmerch/my` |
+| ② 物流作业 | 派单调度 | `/nonmerch/task` |
+| | 任务跟踪 | `/nonmerch/task-track` |
+| ③ 仓库作业 | 收货验收 | `/nonmerch/receive` |
+| | 托盘绑定 | `/nonmerch/pallet` |
+| | 上架作业 | `/nonmerch/putaway` |
+| | 出库拣货 | `/nonmerch/outbound` |
+| ④ 库存与处置 | 库存台账 | `/nonmerch/stock` |
+| | 在店在用 | `/nonmerch/store-stock` |
+| | 处置核销 | `/nonmerch/disposal` |
+| | 期限与复查 | `/nonmerch/review` |
+| ⑤ 基础数据 | **物料分类** | `/nonmerch/category` |
+| | 物料主数据 | `/nonmerch/item` |
+| | 分类与标签 | `/nonmerch/label` |
+| | 库区库位 | `/nonmerch/zone` |
+| | 参数配置 | `/nonmerch/settings` |
+| ⑥ 看板 | 非商品看板 | `/nonmerch/dashboard` |
+
+### 11.2 安卓页面（`mobile/src/pages/nmg/`）
+
+| 页面 | 角色 | 关键交互 |
+|---|---|---|
+| `apply/return.vue` `apply/issue.vue` | 申请方 | 选物料码、填数量与存放天数、拍照、提交 |
+| `task/list.vue` `task/detail.vue` | 司机 | 接单、打卡、连续扫码、拍照、完成 |
+| `receive/list.vue` | 验收员 | 待验收列表（已收货/待验收/验收中） |
+| `receive/scan.vue` | 验收员 | **8 步向导**：开始验收 → 扫门店标签（显示单号/门店/类型）→ 连扫计数 → 确认数量 → 定级 → 生成标签 → 打印 → 提交 |
+| `pallet/bind.vue` | 验收员 | 扫托盘标签 → 逐件扫物料标签绑定 → 封盘 |
+| `putaway/scan.vue` | 叉车司机 | 扫托盘 → 扫货架 `cellno` → 确认上架 |
+| `outbound/pick.vue` | 仓管 | 按单拣货、扫码出库 |
+| `mine/nmg.vue` | 全部 | 我的单据与待办 |
+
+> PDA 交互要求：单手持机可操作；扫码框常驻不遮挡；连续扫码有声音/震动反馈；每步一个主按钮；弱网自动转离线队列并在顶部显示「待同步 N 条」。
+
+技术：沿用 uni-app + Vue3 + TS（`mobile/package.json`），扫码用 `uni.scanCode`（相机）或蓝牙 PDA 键盘模拟；打印用蓝牙打印机 SDK / 系统打印服务；照片走现有上传通道。
+
+### 11.3 接入点
+
+```
+backend/app/routers/nmg.py                新增路由（PC + mobile）
+backend/app/services/nmg/                 item / apply / label / task / receive / putaway / outbound / stock / disposal / review
+backend/app/services/nmg/label_render.py  A4 版式渲染（HTML → PDF）
+backend/app/services/nmg/location_sync.py cmcell 库位只读同步（定时 + 手动）
+backend/app/main.py                       单行注册
+backend/sql/nmg_schema.sql                建表 DDL（用户执行）
+deploy/sql/bidb_nmg_menu.sql              6 个菜单组 + 菜单 + 授权（用户执行）
+frontend/src/api/nmg.ts                   前端 API
+frontend/src/utils/views.ts               19 行页面注册
+mobile/src/pages/nmg/*                    7 个安卓页面 + pages.json 注册
+```
+
+---
+
+## 12. 看板指标
+
+| 指标 | 口径 |
+|---|---|
+| 在库件数 / 金额 | `Σ piece.qty`、`Σ qty × std_cost`，按分类/仓/库区 |
+| 在店在用件数 | `ops_nmg_store_stock` 汇总，按门店/分类 |
+| 库龄分布 | 0–30 / 31–90 / 91–180 / >180 天（按 `receive_time`） |
+| **5 时间点 SLA** | 申请→调度、调度→取货、取货→收货、收货→完成：各段平均时长 + 超时单数 |
+| **验收效率** | 收货→开始验收（排队时长）、验收时长（`inspect_end − inspect_start`）、单人日均验收件数 |
+| 单据达成率 | 已完成单 / 已提交单，按方向与门店排名 |
+| 扫码差异率 | `Σ|实收−申请| / Σ申请`，按门店/司机排名 |
+| 待办 | 待派单、**已收货未验收**、验收中、待上架托盘数、待审批处置、待复查 |
+| 超期 | 到期预警件数/金额、超期未处置金额、超期未复查件数 |
+| 库位利用 | 已用 `cellno` 数 / 可用 `cellno` 数，按库区 |
+
+---
+
+## 13. 提醒与定时任务
+
+复用 `main.py` 的 `BackgroundScheduler`：
+
+| 任务 | 频率 | 动作 |
+|---|---|---|
+| `job_nmg_sla_alert` | 每小时 | 各阶段超 SLA（未调度/未取货/未收货/未完成）提醒责任人与主管 |
+| `job_nmg_receive_pending` | 每日 09:00 | 暂存区超 24h 未验收清单推给验收主管 |
+| `job_nmg_expire_scan` | 每日 08:00 | 到期前 15 天提醒仓库主管 + 运营 |
+| `job_nmg_review_generate` | 每日 08:10 | 生成复查单并派发 |
+| `job_nmg_overdue_lock` | 每日 08:20 | 超过各自 `expire_date` 的件锁定、升级管理层 |
+| `job_nmg_store_overdue` | 每日 08:30 | 在店超 365 天未退回的件提醒门店与运营 |
+
+---
+
+## 14. 非功能需求
+
+| 项 | 要求 |
+|---|---|
+| 离线可用 | 弱网：取件、验收、上架支持离线暂存，联网批量补传，幂等去重 |
+| 扫码性能 | 单件识别 < 300ms；连续扫码不卡顿（安卓中端机） |
+| 打印 | A4 版面 PDF 生成 < 2s；支持浏览器打印与系统打印服务；无打印机可入队稍后打 |
+| 并发 | 同一托盘绑定/上架加锁；领用拣货扣减加行锁，防超发 |
+| 附件 | 单文件 ≤ 20MB，图片自动压缩；按 `uploads/nmg/{yyyyMM}/{biz_type}/` 分目录 |
+| 审计 | 状态与时间点变更写 `ops_nmg_flow_log`；打印写 `label_print_log`；关键字段变更写 `ops_operation_log` |
+| 国际化 | 菜单/字段/状态/等级/标签中英双语（标签必须双语） |
+| 账实一致 | 每日自检：`Σ 件` = `ops_nmg_stock.qty` = `Σ 托盘内件数`；`Σ 在店件` = `ops_nmg_store_stock.qty` |
+| 兼容 | 不涉及集装箱；库存不碰 WMS（库位只读 `cmcell`）；不改既有 OTB/TMS 表 |
+
+---
+
+## 15. 与现有模块边界
+
+| 模块 | 关系 |
+|---|---|
+| 集装箱 `transit_containers` | **无关系**。非商品不走集装箱，不读不写 |
+| 库存报表 / WMS `iscewmsdb` | **库存无关系**（不读 `invcellqty`、不写回）；**库位只读**：`cmcell.cellno` 镜像为本模块库位主数据 |
+| 运输管理 TMS | **一期不依赖**（TMS 未开发）。本模块自带轻量任务池；二期可并入 `ops_tms_trip` |
+| 系统报障 / 工单 | 无关。二期可将 C 级 `repair_required=1` 生成维修工单 |
+| 通知公告 | 复用 `notice_service` 做提醒 |
+| 菜单与权限 | 复用 `bidb.ops_menu` / `ops_role` / `ops_role_menu`，新增 6 个菜单组 |
+| 主数据 | 只读 `mdmbasedb.shop/place`、`glsdb.lookupitem(WH)`、`ucsdb` 人员岗位 |
+
+---
+
+## 16. 分期实施建议
+
+| 期 | 范围 | 说明 |
+|---|---|---|
+| **零期（建账，上线前置）** | 6 类分类字典、物料码建档、**`cmcell` 圈定非商品库位并给货架贴 `cellno` 标签**、托盘登记、**全仓实物盘点**、补录入库、打标贴签 | 系统里现在**一件非商品都没有**，必须先把实物盘出来建账，否则一期上线就是空账；货架没贴库位码，叉车扫不了；建议 1–2 周 |
+| **一期（主线跑通）** | F-01 物料、F-02 退回申请、F-03 领用申请、F-04 标签、F-05 派单、F-06 取货、F-07 验收、F-08 托盘、F-09 上架/出库、F-10 台账、F-14 配置 | PC 主流程 + 安卓 7 页；**移动端必须在一期** |
+| **二期（受控与节奏）** | F-11 处置、F-12 复查、F-13 看板、SLA 提醒 | 满足审计与 180/90 天节奏 |
+| **三期（效率）** | 盘点、蓝牙打印、TMS 并单、维修工单、离线增强、PDF 归档 | 从「管住」到「管好」 |
+
+> 一期即落 `expire_date` / `review_due_date` 与 5 个时间点字段，避免二期补数据。
+> **零期不可省**：非商品既无集装箱到港记录、也无 WMS 库存，账面空白，只能靠实物盘点把第一笔账建起来。
+
+---
+
+## 17. 待确认问题
+
+| # | 问题 | 影响 | 建议 |
+|---|---|---|---|
+| **D1** | 「每种分类打印同一标签」——是**每类一套标签模板**，还是同分类必须排在同一页？ | 标签版式与分页 | 按每类一套（6 套），同分类连续、跨分类换页 |
+| **D2** | 二手家具是**独立物料**（`UFURN`）还是同一家具物料记等级 B？ | 物料码体系与报表口径 | 独立物料 `UFURN`，家具退回判为可再用时转 `UFURN`，保留原 `FURN` 件追溯链 |
+| **D3** | 托盘码从哪来？ | 托盘台账初始化 | 预印 100 张起，系统登记，后续补打 |
+| **D4** | 是否强制「未打印标签不能取件」？ | 门店配合度 | 一期默认强制，可参数关闭 |
+| **D5** | `TEMP` 门店暂存商品回仓后多久必须处理完？ | 到期天数与复查节奏 | 单独参数 `temp_max_days`，默认 90 天 |
+| **D6** | **门店有没有 A4 打印机？** 随货标签在哪打？ | 打印位置与流程顺序 | 有 → 门店提交后立即打；无 → 调度在仓库统一打，司机带标签上门 |
+| **D7** | 安卓设备是员工手机还是仓库 PDA？ | 扫码方式与离线策略 | 手机为主（`uni.scanCode`），PDA 兼容键盘模拟 |
+| **D8** | 验收是否允许「整托扫一次」代替逐件扫？ | 准确率与效率 | 默认逐件；同物料同申请单可整托扫，需主管授权 |
+| **D9** | `cmcell` 里哪些库位给非商品用？现在货架有没有贴 `cellno` 标签？ | 决定可用库位范围与贴标工作量 | 先在 `cmcell` 圈定非商品库位（`ops_nmg_location.is_available`），再给货架补贴 `cellno` 标签 |
+| **D10** | 非商品库存**初始建账**怎么来？谁组织盘点？ | 上线首日数据来源 | 首次全仓盘点，按分类/库区/托盘清点，生成补录单，主管授权入库 |
+| **D11** | 领用是否需要**门店经理批准**？谁批？ | `ISSUE` 流程长度 | 需要，门店经理批（SOP P14 已要求）；工程部/办公室由部门负责人批 |
+| **D12** | 5 个时间点的 SLA 阈值定多少？ | 提醒与考核口径 | 建议：申请→调度 24h、调度→取货 48h、取货→收货 24h、收货→完成 24h（可配） |
+| **D13** | 在店在用超期（默认 365 天）是否强制回收？ | 门店配合度 | 先只提醒不强制，二期再做强制回收流程 |
+| **D14** | 「需要存放多久」的上限设多少？超过上限谁来批？ | 影响 `max_storage_days` 与审批链 | 默认上限 365 天，超过由仓库主管审批；SOP 的 180 天作为**默认值**而非硬上限 |
+| **D15** | 存放天数到期后，是**强制处置**还是**只提醒**？ | 影响到期锁定策略 | 到期先锁定（不可领用/转移）+ 提醒运营，处置仍需审批（SOP 要求书面授权） |
+| **D16** | 分类是否允许多级（如家具 → 办公家具 → 椅子）？ | 影响分类表结构与物料归属 | 一期只做一级；如需二级，加 `parent_code` 即可，物料仍挂最末级 |
+| **D17** | `cmcell.cellno` 是否全仓唯一？扫码时是否需要带 `shopid`？ | 决定扫库位时是否要先选仓库 | 若 `cellno` 仅在 `shopid` 内唯一，则上架前先选仓库/或标签上带「shopid-cellno」 |
+| **D18** | 库存标签「按数量生成」时，条码沿用原件码还是重新生成？ | 影响一物一码的连续性 | 沿用原件码（推荐）；标签破损时重生成新码并记 `replace_of`，保留追溯 |
+| **D19** | 验收是否允许一台 PDA 同时开多单？ | 影响并发锁与串单风险 | 不允许，一单一锁；强制「先提交再开下一单」 |
+| **D20** | 库区（`NEW`/`USED`/`MKT`…）如何映射到 `cellno`？ | 决定上架推荐是否准确 | 按 `cellno` 前缀配置映射表 `ops_nmg_zone_map`，首次上线人工核对一遍 |
+
+---
+
+## 18. 验收标准
+
+**功能验收**
+
+1. 统一登录后，不同岗位只看到自己的菜单组；越权接口返回 403；
+2. 可新增/编辑/停用物料分类，分类决定编码前缀、默认库区与默认存放天数；已有物料的分类不能改前缀、不能删除；
+3. 物料主数据**必须选分类**，按分类自动生成物料码（`FURN0001` / `UFURN0001` / …），编码不可改；分类详情可反查该分类全部物料；
+4. 退回与领用两种申请单共用一套界面框架，`apply_type` 区分；行必须选物料码；
+5. **申请单每行必须填「需要存放多久」**，默认按物料→分类→全局回退带出；超过上限需主管审批；
+6. 提交后生成件码（`FURN0001-001`）并可打印 A4 标签：2×6、间距 10/6 mm、有裁切线、按分类换页；
+7. 派单即写 `dispatch_time`；司机完成即写 `pickup_time`；**确认收货写 `receive_time`**；上架/关单即写 `complete_time`；
+8. 单据详情页有**五节点时间轴 + 验收两时间点**（收货→开始验收的排队时长可见），缺失节点显示「未发生」并可一键催办；
+9. 司机扫码件数 ≠ 申请件数必须选原因；未拍照不能提交；
+10. **PDA 扫门店标签后，屏幕立即显示：申请单号、门店/部门、单据类型（物料退回）、分类、物料名、申请数量**；
+11. **验收确认数量 = M，系统生成 M 张库存标签**，不多不少；打印失败可重打但 `print_count` 累加；
+12. 验收只能扫到「已收货」的单的件；未扫码的件不能进库；C/D/F 必传照片；
+13. **验收上架后 `expire_date = 收货日 + 该行存放天数`**，同一张单不同行可有不同到期日；
+14. 一件只能绑一个托盘；封盘后不能加件；上架错库区被拦截；
+15. **上架扫的库位必须是 `cmcell` 存在的 `cellno`**，不存在的库位立即提示「库位不存在」；
+16. 领用拣货不能超过在库可用量；门店签收差异必填说明；在店在用台账实时更新，并按「签收日 + 使用天数」算在店到期；
+17. 处置未批准不能执行；到期件标红锁定；90 天生成复查任务。
+
+**合规验收**：对应第 8 章 26 条，逐条可指到校验点。
+
+**技术验收**：接口 `/api/nmg` 与 `/api/nmg/mobile` 分离；离线补传幂等；不改既有表；DDL/菜单脚本幂等；中英双语；权限按角色隔离。
+
+---
+
+## 附录 A：SOP 原表 → 系统单据
+
+| SOP 表单（页） | 系统单据 |
+|---|---|
+| 家具及营销物品退回表（P10-01） | `ops_nmg_apply`（`RETURN`）+ 行 |
+| 退回送货单 / 交接记录（P10-02） | `ops_nmg_task` + `scan_log` |
+| 仓库收货检查表（P10-03 / P11） | `ops_nmg_receive` + 行 |
+| 物品检验报告（P10-04） | `ops_nmg_receive_line`（A–F 定级） |
+| 损坏报告（P10-05） | C 级行 + 照片附件 |
+| 库存更新记录（P10-06） | `ops_nmg_stock_ledger` |
+| 处置 / 核销审批（P10-07） | `ops_nmg_disposal` |
+| 仓库至门店物品申请表（P14） | `ops_nmg_apply`（`ISSUE`）+ 行 |
+
+## 附录 B：本次未做的事
+
+- 未执行任何建表、ALTER、菜单插入或数据修复脚本（按约定由项目方执行）；
+- 未修改任何既有代码；
+- 未改动 `transit_containers`、`bidb.otb_*`、`ops_tms_*` 等既有表结构。

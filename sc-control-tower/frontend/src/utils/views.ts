@@ -71,6 +71,7 @@ import MasterBrand from '../views/master/MasterBrand.vue'
 import MasterGoods from '../views/master/MasterGoods.vue'
 import MasterPlace from '../views/master/MasterPlace.vue'
 import PurchaseOrderQuery from '../views/order/PurchaseOrderQuery.vue'
+import DeliveryCheck from '../views/order/DeliveryCheck.vue'
 
 /** 首页路径常量（多处复用，避免散落字符串）；同时决定登录后地址栏固定值 #/page */
 export const HOME_PATH = '/page'
@@ -127,6 +128,7 @@ export const VIEW_MAP: Record<string, any> = {
 
   // 订货单
   '/order/purchase-query': PurchaseOrderQuery,
+  '/order/delivery-check': DeliveryCheck,
 
   // 主数据（全部只读）
   '/master/shop': MasterShop,
