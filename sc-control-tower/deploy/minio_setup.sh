@@ -23,8 +23,12 @@ if [ ! -f "$ENV_FILE" ]; then
   exit 1
 fi
 
-# 从 .env 读取 MinIO 配置（仅取需要的键，忽略注释/空行）
-get_env() { grep -E "^$1=" "$ENV_FILE" | tail -n1 | cut -d= -f2- ; }
+# 从 .env 读取 MinIO 配置（仅取需要的键，忽略注释/空行；去 CR/首尾空白与包裹引号）
+get_env() {
+  grep -E "^[[:space:]]*$1=" "$ENV_FILE" | tail -n1 | cut -d= -f2- \
+    | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
+    | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
 XUANCHEN_MINIO_ENDPOINT="$(get_env XUANCHEN_MINIO_ENDPOINT)"
 XUANCHEN_MINIO_AK="$(get_env XUANCHEN_MINIO_AK)"
 XUANCHEN_MINIO_SK="$(get_env XUANCHEN_MINIO_SK)"
@@ -66,7 +70,13 @@ mc mb --ignore-existing scct/xc-public  >/dev/null && echo "      xc-public  OK�
 
 # xc-public 允许匿名下载（图片/静态资源直链）；xc-attach 保持私有
 echo "      设置 xc-public 匿名只读策略 ..."
-mc anonymous set download scct/xc-public >/dev/null && echo "      OK"
+if mc anonymous set download scct/xc-public >/dev/null 2>&1; then
+  echo "      OK"
+elif mc policy set download scct/xc-public >/dev/null 2>&1; then
+  echo "      OK（旧版 mc，用 policy set）"
+else
+  echo "      !! 设置匿名只读失败（可稍后在控制台手动将 xc-public 设为 public read）" >&2
+fi
 
 # 4) 验证
 echo "[4/4] 验证："
