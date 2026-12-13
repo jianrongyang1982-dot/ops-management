@@ -10,7 +10,7 @@
 #   默认 ENV_FILE=/opt/sc-control-tower/sc-control-tower/backend/.env
 #
 # 前置：
-#   1) 服务器能访问 MinIO 内网地址（10.0.14.156:6900）
+#   1) 能访问 MinIO（公网 101.46.51.191:6900，S3 API）
 #   2) 已安装 mc（MinIO Client）；未装见脚本末尾“安装 mc”提示
 # =====================================================================
 set -euo pipefail

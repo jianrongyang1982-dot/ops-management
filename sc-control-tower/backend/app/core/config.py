@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     # 现场服务工单 / 运输管理附件存储（设计阶段配置，暂未启用业务代码）
     # bucket 名固定为 xc-attach / xc-public，不做环境变量覆盖
     XUANCHEN_STORAGE_TYPE: str = "minio"
-    XUANCHEN_MINIO_ENDPOINT: str = "http://scct.westlakeerp.com:9000"
+    XUANCHEN_MINIO_ENDPOINT: str = "http://101.46.51.191:6900"
     XUANCHEN_MINIO_AK: str = ""
     XUANCHEN_MINIO_SK: str = ""
     XUANCHEN_MINIO_PRESIGN_EXPIRE: int = 600
