@@ -131,9 +131,16 @@
       </div>
 
       <!-- Step 3–5 说明条 -->
-      <div class="pbar">
-        <div class="pbar-ttl">{{ t('otbPlan.purchaseSplit.pbarTtl') }}</div>
-        <div class="pbar-desc" v-html="t('otbPlan.purchaseSplit.pbarDesc')"></div>
+      <div class="pbar step-bar">
+        <div class="pbar-head">
+          <div class="pbar-ttl">{{ t('otbPlan.purchaseSplit.pbarTtl') }}</div>
+          <el-button text circle class="collapse-btn pbar-collapse"
+            :title="descCollapsed ? t('otbPlan.purchaseSplit.expandDesc') : t('otbPlan.purchaseSplit.collapseDesc')"
+            @click="descCollapsed = !descCollapsed">
+            <el-icon><ArrowDown v-if="descCollapsed" /><ArrowUp v-else /></el-icon>
+          </el-button>
+        </div>
+        <div class="pbar-desc" v-show="!descCollapsed" v-html="t('otbPlan.purchaseSplit.pbarDesc')"></div>
       </div>
 
       <!-- 季度切换条 -->
@@ -316,6 +323,7 @@ const actingQ = ref(0)
 const actingPart = ref<'' | 'new' | 'old'>('')   // 新老品分开确认时，标记正在提交的分项
 const searchCollapsed = ref(false)               // 查询条件区是否向上折叠
 const kpiCollapsed = ref(false)                   // 顶部「OTB 采购目标总览」是否折叠
+const descCollapsed = ref(false)                  // 「Step 3–5」说明段是否折叠
 const loading = ref(false)
 const acting = ref(false)
 
@@ -655,6 +663,9 @@ onMounted(async () => {
 .pbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; padding: 8px 14px; }
 .tab-pbar { border-top: 1px dashed var(--el-border-color-lighter); }
 .pbar-ttl { font-size: 13.5px; font-weight: 600; color: #12345a; }
+.step-bar { flex-direction: column; align-items: stretch; }
+.pbar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pbar-head .pbar-collapse { color: #12345a; }
 .pbar-desc { font-size: 12px; color: #7a8797; line-height: 1.55; margin-top: 2px; }
 .pbar-desc :deep(b) { color: #4a5766; }
 
