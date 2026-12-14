@@ -27,10 +27,12 @@ _LABELS: Dict[str, str] = {
 }
 c.register_labels(_LABELS)
 
-# 隐藏字段：类别部门/数据拆分码/国家代码/核算标志/类别角色/类别角色标签/机构层级/是否末级
+# 隐藏字段：类别英文名（表内为空；中文名存于 note，英文名存于 categoryname）
+#           类别部门/数据拆分码/国家代码/核算标志/类别角色/类别角色标签/机构层级/是否末级
 #           加价率/税率/需求天数/库存天数/销售配额/DMS值/标准品数/周转天数/评估天数/计划毛利率
 c.HIDE_FIELDS_BY_ENTITY[ENTITY] = {
     "id", "entid", "dbsplitcode",
+    "categoryename",
     "catetorydepart", "ctrycode", "accflag",
     "categoryrole", "categoryroletagref", "deptlevelid", "lastflag",
     "addrate", "taxrate", "demanddays", "minstockdays", "maxstockdays",

@@ -54,6 +54,7 @@ registered_entities = common.registered_entities
 shop_lookups = shop.shop_lookups
 shop_tree = shop.shop_tree
 goods_lookups = goods.goods_lookups
+brand_lookups = brand.brand_lookups
 category_tree = category.category_tree
 
 __all__ = [
@@ -65,5 +66,6 @@ __all__ = [
     "shop_lookups",
     "shop_tree",
     "goods_lookups",
+    "brand_lookups",
     "category_tree",
 ]

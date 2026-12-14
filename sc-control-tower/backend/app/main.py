@@ -21,7 +21,7 @@ from app.routers import (
     auth, dict, containers, sync, dashboard, performance, otb, bu, system, issue,
     menu, operation_log, request_log,     announcement, api_manage, notice, report,
     master_data, order, app_version, mms_otb_target, otb_planning, data_permission,
-    air_shipments, attachment, delivery_check,
+    air_shipments, attachment, delivery_check, ration_diff,
 )
 from app.services.logistics import freightower_service, logistics_service
 from app.services.system import operation_log_service, request_log_service
@@ -371,6 +371,7 @@ app.include_router(data_permission.router)
 app.include_router(air_shipments.router)
 app.include_router(attachment.router)
 app.include_router(delivery_check.router)
+app.include_router(ration_diff.router)
 
 
 @app.get("/health")

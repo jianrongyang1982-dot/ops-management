@@ -32,7 +32,9 @@
             <el-table-column
               v-for="c in columns" :key="c.field" :prop="c.field" :label="colLabel(c)"
               :min-width="120" show-overflow-tooltip sortable
-            />
+            >
+              <template #default="{ row }">{{ displayValue(c.field, row[c.field]) }}</template>
+            </el-table-column>
           </el-table>
         </div>
         <div class="pager">
@@ -50,7 +52,7 @@
         <div class="master-brand-detail-body" v-if="detailRow">
           <div v-for="c in columns" :key="c.field" class="master-detail-item">
             <div class="master-detail-label">{{ colLabel(c) }}</div>
-            <div class="master-detail-value">{{ detailRow[c.field] ?? '—' }}</div>
+            <div class="master-detail-value">{{ displayValue(c.field, detailRow[c.field]) }}</div>
           </div>
         </div>
         <el-empty v-else :description="t('master.selectHint')" />
@@ -88,6 +90,27 @@ const loading = ref(false)
 const exporting = ref(false)
 const detailRow = ref<any>(null)
 
+// 编码 -> 名称 字典（品牌状态）
+const lookups = ref<Record<string, Record<string, string>>>({})
+
+/** 把编码值按字典转换为显示名称 */
+function displayValue(field: string, val: any): string {
+  if (val === null || val === undefined || val === '') return '—'
+  const map = lookups.value[field]
+  if (map) {
+    const hit = map[String(val)]
+    if (hit) return hit
+  }
+  return String(val)
+}
+
+async function loadLookups() {
+  try {
+    const res: any = await api.get('/master-data/brand/lookups')
+    lookups.value = res.lookups || {}
+  } catch { lookups.value = {} }
+}
+
 async function loadColumns() {
   try {
     const res: any = await api.get('/master-data/brand/columns')
@@ -121,7 +144,7 @@ async function exportCsv() {
       return { items: r.pageData, total: r.total }
     }, 500)
     const header = columns.value.map((c) => colLabel(c))
-    const data = all.map((row) => columns.value.map((c) => row[c.field] ?? ''))
+    const data = all.map((row) => columns.value.map((c) => displayValue(c.field, row[c.field])))
     downloadCsv(`brand_${stamp()}.csv`, header, data)
   } catch (e: any) {
     ElMessage.error((t('common.exportFailed') || '') + (e?.message || ''))
@@ -133,7 +156,7 @@ async function exportCsv() {
 function openDetail(row: any) { detailRow.value = row }
 function reset() { keyword.value = ''; page.value = 1; detailRow.value = null; loadData() }
 
-onMounted(() => { loadColumns(); loadData() })
+onMounted(() => { loadColumns(); loadLookups(); loadData() })
 </script>
 
 <style scoped>

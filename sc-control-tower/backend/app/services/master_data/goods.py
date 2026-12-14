@@ -19,7 +19,7 @@ ENTITY = "goods"
 
 _LABELS: Dict[str, str] = {
     "gdid": "商品编码", "gdcode": "商品编码", "gdname": "商品名称", "gdlname": "商品英文名",
-    "gdename": "商品别名", "gdselname": "销售名称", "gdbarcode": "商品条码",
+    "gdaname": "阿文名称", "gdename": "商品别名", "gdselname": "销售名称", "gdbarcode": "商品条码",
     "catid": "类别编码", "scatid": "小类编码", "ncatid": "中类编码", "tcatid": "大类编码",
     "zcatid": "子类编码", "producingarea": "产地", "gdkind": "商品种类",
     "gdtypepro": "商品属性", "gdstkmode": "库存模式", "svrtypeid": "服务类型",
@@ -175,8 +175,10 @@ def get_row(pk_field: str, pk_value: Any):
 def goods_lookups() -> Dict[str, Dict[str, str]]:
     """
     商品编码字段 -> {code: name} 映射，供前端把编码显示为名称。
-      brandid   商品品牌   mdmbasedb.brand
-      gdstatus  商品状态   glsdb.lookupitem GOODSSTATUS
+      brandid        商品品牌   mdmbasedb.brand
+      gdstatus       商品状态   glsdb.lookupitem GOODSSTATUS
+      producingarea  产地       mdmbasedb.orignarea (orignareaid/orignareaname)
+      greenlabel     子品牌     glsdb.lookupitem BRANDCHILD (fieldvalue/lookup)
     """
     out: Dict[str, Dict[str, str]] = {}
 
@@ -211,6 +213,37 @@ def goods_lookups() -> Dict[str, Dict[str, str]]:
                 m[code] = str(r.get("n") or code).strip() or code
         if m:
             out["gdstatus"] = m
+    except Exception:
+        pass
+
+    # 产地：mdmbasedb.orignarea（orignareaid -> orignareaname）
+    try:
+        rows = db.fetch_all(
+            "SELECT orignareaid AS c, orignareaname AS n FROM mdmbasedb.orignarea"
+        )
+        m = {}
+        for r in rows:
+            code = str(r.get("c") or "").strip()
+            if code and code not in m:
+                m[code] = str(r.get("n") or code).strip() or code
+        if m:
+            out["producingarea"] = m
+    except Exception:
+        pass
+
+    # 子品牌：glsdb.lookupitem BRANDCHILD（fieldvalue -> lookup），同一 code 保留第一条
+    try:
+        rows = db.fetch_all(
+            "SELECT fieldvalue AS c, lookup AS n FROM glsdb.lookupitem "
+            "WHERE lookupid = 'BRANDCHILD' AND locale = 'en-US' ORDER BY fieldvalue"
+        )
+        m = {}
+        for r in rows:
+            code = str(r.get("c") or "").strip()
+            if code and code not in m:
+                m[code] = str(r.get("n") or code).strip() or code
+        if m:
+            out["greenlabel"] = m
     except Exception:
         pass
 

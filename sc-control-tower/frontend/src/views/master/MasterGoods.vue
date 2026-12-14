@@ -55,7 +55,11 @@
             </el-select>
           </el-form-item>
           <el-form-item :label="t('master.subBrand')">
-            <el-input v-model="subBrandKw" :placeholder="t('master.subBrandHint')" clearable @keyup.enter="loadData" />
+            <el-input v-model="subBrandKw" :placeholder="t('master.subBrandHint')" clearable @keyup.enter="loadData">
+              <template #append>
+                <el-button :icon="Search" @click="openSubBrand" />
+              </template>
+            </el-input>
           </el-form-item>
           <el-form-item :label="t('master.goodsStatus')">
             <el-select v-model="filterStatus" clearable :placeholder="t('master.all')">
@@ -145,6 +149,22 @@
       </div>
       <el-empty v-else :description="t('master.noData')" />
     </el-drawer>
+
+    <!-- 子品牌搜索选择弹框（同时支持在查询框手工录入编码） -->
+    <el-dialog v-model="subBrandDialogVisible" :title="t('master.subBrandDialogTitle')" width="560px" append-to-body>
+      <el-input v-model="subBrandSearch" :placeholder="t('master.subBrandSearchHint')" clearable style="margin-bottom:10px">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <el-table :data="subBrandFiltered" height="360" border stripe size="small" highlight-current-row @row-click="pickSubBrand">
+        <el-table-column prop="value" :label="t('master.subBrandCodeCol')" width="170" />
+        <el-table-column prop="label" :label="t('master.subBrandNameCol')" show-overflow-tooltip />
+        <el-table-column :label="t('master.action')" width="80" align="center">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click.stop="pickSubBrand(row)">{{ t('master.choose') }}</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -180,6 +200,8 @@ const filterStatus = ref('')
 const subBrandKw = ref('')
 const styleNoKw = ref('')
 const colorNoKw = ref('')
+const subBrandDialogVisible = ref(false)
+const subBrandSearch = ref('')
 const loading = ref(false)
 const exporting = ref(false)
 
@@ -206,6 +228,27 @@ function toOpts(field: string): Option[] {
 
 const brandOpts = computed<Option[]>(() => toOpts('brandid'))
 const statusOpts = computed<Option[]>(() => toOpts('gdstatus'))
+// 子品牌字典（greenlabel -> 名称），用于弹框搜索选择
+const subBrandOpts = computed<Option[]>(() => toOpts('greenlabel'))
+const subBrandFiltered = computed<Option[]>(() => {
+  const kw = subBrandSearch.value.trim().toLowerCase()
+  if (!kw) return subBrandOpts.value
+  return subBrandOpts.value.filter(
+    (o) => o.value.toLowerCase().includes(kw) || String(o.label).toLowerCase().includes(kw),
+  )
+})
+
+/** 打开子品牌搜索弹框 */
+function openSubBrand() {
+  subBrandSearch.value = ''
+  subBrandDialogVisible.value = true
+}
+
+/** 选中子品牌：回填编码到查询框（也允许直接手工录入编码） */
+function pickSubBrand(row: any) {
+  if (row && row.value !== undefined) subBrandKw.value = String(row.value)
+  subBrandDialogVisible.value = false
+}
 
 /** 把编码值按字典转换为显示名称；format=date 时只保留日期部分 */
 function displayValue(field: string, val: any, format?: string): string {

@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import router from '../router'
 import i18n, { currentLocale } from '../i18n'
 import { useUserStore } from '../stores/user'
@@ -87,8 +87,8 @@ export function isTokenExpired(token?: string): boolean {
 }
 
 /**
- * 强制重新登录：清空本地登录态，弹出「登录已过期，请重新登录」提示，
- * 用户确认后跳回登录页。并发触发时只提示一次（kickedOut 去重）。
+ * 强制重新登录：清空本地登录态，静默直接跳回登录页（不弹确认框）。
+ * 并发触发时只处理一次（kickedOut 去重）。
  */
 export function forceRelogin() {
   if (kickedOut) return
@@ -96,18 +96,7 @@ export function forceRelogin() {
   clearToken()
   try { localStorage.removeItem('user') } catch { /* ignore */ }
   if (router.currentRoute.value.path === LOGIN_PATH) return
-  const title = (i18n.global as any).t('home.sessionExpiredTitle')
-  const msg = (i18n.global as any).t('home.sessionExpiredTip')
-  const btn = (i18n.global as any).t('home.relogin')
-  ElMessageBox.alert(msg, title, {
-    confirmButtonText: btn,
-    type: 'warning',
-    showClose: false,
-    closeOnClickModal: false,
-    closeOnPressEscape: false,
-  })
-    .then(() => { router.replace(LOGIN_PATH) })
-    .catch(() => { router.replace(LOGIN_PATH) })
+  router.replace(LOGIN_PATH)
 }
 
 interface RetryConfig extends AxiosRequestConfig {

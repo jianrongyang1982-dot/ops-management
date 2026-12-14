@@ -120,11 +120,21 @@ def api_shop_lookups(current_user: dict = Depends(get_current_user)):
 
 @router.get("/goods/lookups")
 def api_goods_lookups(current_user: dict = Depends(get_current_user)):
-    """商品编码字典：用于把品牌、商品状态的编码转换为名称。"""
+    """商品编码字典：用于把品牌、商品状态、产地、子品牌的编码转换为名称。"""
     try:
         return {"lookups": svc.goods_lookups()}
     except Exception as exc:
         logger.exception("商品字典查询失败: %s", exc)
+        return {"lookups": {}, "error": str(exc)}
+
+
+@router.get("/brand/lookups")
+def api_brand_lookups(current_user: dict = Depends(get_current_user)):
+    """品牌编码字典：用于把品牌状态的编码转换为名称。"""
+    try:
+        return {"lookups": svc.brand_lookups()}
+    except Exception as exc:
+        logger.exception("品牌字典查询失败: %s", exc)
         return {"lookups": {}, "error": str(exc)}
 
 
