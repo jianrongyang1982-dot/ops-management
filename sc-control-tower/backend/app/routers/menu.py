@@ -46,6 +46,13 @@ class MenuItemIn(BaseModel):
     menu_name_en: Optional[str] = None
     sort_no: Optional[int] = None
     group_sort: Optional[int] = None
+    path: Optional[str] = None
+    icon: Optional[str] = None
+    group_code: Optional[str] = None
+    group_name: Optional[str] = None
+    group_name_en: Optional[str] = None
+    parent_code: Optional[str] = None
+    status: Optional[int] = None
 
 
 def _handle_error(exc: Exception):
@@ -218,6 +225,30 @@ def api_update_menu_item(menu_id: int, payload: MenuItemIn,
     try:
         _require_admin(current_user)
         return svc.update_menu_item(menu_id, payload.model_dump(exclude_unset=True))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.post("/item")
+def api_create_menu_item(payload: MenuItemIn,
+                         current_user: dict = Depends(get_current_user)):
+    try:
+        _require_admin(current_user)
+        return svc.create_menu_item(payload.model_dump(exclude_unset=True))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.delete("/item/{menu_id}")
+def api_delete_menu_item(menu_id: int,
+                         current_user: dict = Depends(get_current_user)):
+    try:
+        _require_admin(current_user)
+        return svc.delete_menu_item(menu_id)
     except HTTPException:
         raise
     except Exception as exc:

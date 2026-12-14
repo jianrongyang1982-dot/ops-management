@@ -83,7 +83,7 @@
 
           <div class="table-flex">
             <el-table :data="rows" v-loading="loading" border stripe size="small" height="100%">
-              <el-table-column type="index" :label="t('personnel.seq')" :index="indexMethod" width="60" align="center" />
+              <el-table-column type="index" :label="t('personnel.seq')" :index="indexMethod" width="60" align="center" fixed />
               <el-table-column prop="usercode" :label="t('personnel.colUser')" width="120" fixed show-overflow-tooltip />
               <el-table-column prop="accountname" :label="t('personnel.colName')" width="160" show-overflow-tooltip>
                 <template #default="{ row }">{{ row.accountname || '—' }}</template>
@@ -111,10 +111,36 @@
                   <span v-else class="muted">—</span>
                 </template>
               </el-table-column>
-              <el-table-column :label="t('personnel.colDept')" min-width="200">
+              <el-table-column :label="t('personnel.colDept')" min-width="220">
                 <template #default="{ row }">
-                  <template v-if="row.depts.length">
-                    <el-tag v-for="d in row.depts" :key="d" size="small" type="success" class="cell-tag">{{ d }}</el-tag>
+                  <template v-if="row.depts && row.depts.length">
+                    <el-tag v-for="d in row.depts" :key="d.deptcode" size="small" type="success" class="cell-tag">
+                      {{ d.deptcode }} {{ d.deptname }}
+                    </el-tag>
+                  </template>
+                  <span v-else class="muted">—</span>
+                </template>
+              </el-table-column>
+              <el-table-column :label="t('personnel.colShopScope')" min-width="220">
+                <template #default="{ row }">
+                  <template v-if="row.depts && row.depts.length">
+                    <div v-for="d in row.depts" :key="d.deptcode" class="scope-line">
+                      <span class="scope-dept">{{ d.deptcode }}</span>
+                      <el-tooltip placement="top" effect="dark" :disabled="!d.all && !d.shop_count">
+                        <template #content>
+                          <div class="scope-tip">
+                            <div class="scope-tip-title">{{ d.deptcode }} {{ d.deptname }}</div>
+                            <div v-if="d.all">{{ t('personnel.shopAllDesc') }}</div>
+                            <div v-else-if="d.shop_count" class="scope-tip-list">
+                              <span v-for="s in d.shops" :key="s" class="scope-tip-item">{{ s }}</span>
+                            </div>
+                          </div>
+                        </template>
+                        <el-tag size="small" :type="d.all ? 'warning' : 'info'" effect="plain">
+                          {{ d.all ? t('personnel.shopAll') : (d.shop_count ? t('personnel.shopCount', { n: d.shop_count }) : t('personnel.shopNone')) }}
+                        </el-tag>
+                      </el-tooltip>
+                    </div>
                   </template>
                   <span v-else class="muted">—</span>
                 </template>
@@ -323,6 +349,12 @@ onMounted(async () => {
 <style scoped>
 .muted { color: var(--el-text-color-secondary); font-size: 12px; }
 .cell-tag { margin: 1px 4px 1px 0; }
+.scope-line { display: flex; align-items: center; gap: 4px; margin: 1px 0; }
+.scope-dept { font-size: 11px; color: var(--el-text-color-secondary); min-width: 42px; }
+.scope-tip { max-width: 340px; }
+.scope-tip-title { font-weight: 600; margin-bottom: 4px; }
+.scope-tip-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 200px; overflow: auto; }
+.scope-tip-item { display: inline-block; padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); font-size: 12px; }
 .query-page { overflow: hidden; }
 
 /* 左右分栏：左树可折叠且与右侧查询框同高，右侧 查询区 + 表格 纵向排列 */

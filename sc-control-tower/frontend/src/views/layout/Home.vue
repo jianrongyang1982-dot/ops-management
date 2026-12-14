@@ -24,9 +24,7 @@
             <template #title>
               <el-icon><component :is="menuIcon(g.menus[0]?.icon)" /></el-icon><span>{{ groupName(g) }}</span>
             </template>
-            <el-menu-item v-for="m in g.menus" :key="m.code" :index="m.path">
-              <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
-            </el-menu-item>
+            <MenuNode :nodes="g.menus" />
           </el-sub-menu>
           <el-menu-item v-for="m in flatMenus" :key="m.code" :index="m.path">
             <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
@@ -44,9 +42,7 @@
           :text-color="appStore.theme === 'dark' ? '#cfd3dc' : '#4d5057'"
           active-text-color="var(--el-color-primary)"
         >
-          <el-menu-item v-for="m in currentGroupMenus" :key="m.code" :index="m.path">
-            <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
-          </el-menu-item>
+          <MenuNode :nodes="currentGroupMenus" />
         </el-menu>
 
         <!-- 双列布局：左侧分组 + 右侧该分组菜单 -->
@@ -60,8 +56,8 @@
             </button>
           </div>
           <div class="dual-children">
-            <template v-if="currentGroupMenus.length">
-              <div v-for="m in currentGroupMenus" :key="m.code"
+            <template v-if="currentGroupLeaves.length">
+              <div v-for="m in currentGroupLeaves" :key="m.code"
                 class="dual-child" :class="{ active: activePath === m.path }"
                 @click="goPage(m.path)">
                 <el-icon><component :is="menuIcon(m.icon)" /></el-icon><span>{{ menuName(m) }}</span>
@@ -91,7 +87,7 @@
           <el-menu-item :index="HOME_PATH">{{ t('home.homeTab') }}</el-menu-item>
           <el-sub-menu v-for="g in menuGroups" :key="g.code" :index="g.code + '-group'">
             <template #title>{{ groupName(g) }}</template>
-            <el-menu-item v-for="m in g.menus" :key="m.code" :index="m.path">{{ menuName(m) }}</el-menu-item>
+            <MenuNode :nodes="g.menus" />
           </el-sub-menu>
           <el-menu-item v-for="m in flatMenus" :key="m.code" :index="m.path">{{ menuName(m) }}</el-menu-item>
         </el-menu>
@@ -127,6 +123,7 @@
           <el-breadcrumb v-if="ui.showBreadcrumb" separator="/" class="breadcrumb">
             <el-breadcrumb-item class="breadcrumb-home" @click="goPage(HOME_PATH)">{{ t('home.homeTab') }}</el-breadcrumb-item>
             <el-breadcrumb-item v-if="currentGroup">{{ currentGroup }}</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="currentParent">{{ currentParent }}</el-breadcrumb-item>
             <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
         </div>
@@ -254,6 +251,7 @@ import {
 } from '@element-plus/icons-vue'
 import TagsView from '../../components/TagsView.vue'
 import FavoriteConfig from '../../components/FavoriteConfig.vue'
+import MenuNode from '../../components/MenuNode.vue'
 import westlakeLogo from '../../assets/westlake-logo.png'
 import { menuIcon } from '../../utils/menuIcons'
 import { HOME_PATH, resolveView, viewParams } from '../../utils/views'
@@ -292,6 +290,16 @@ const currentGroupMenus = computed(() => {
   const g = allMenuGroups.value.find((x) => x.code === activeGroup.value)
   return g ? (g.menus || []) : []
 })
+/** 递归展开成叶子页面（双列布局用），文件夹不下发点击 */
+function flattenLeaves(nodes: any[]): any[] {
+  const out: any[] = []
+  for (const n of nodes || []) {
+    if (n.children && n.children.length) out.push(...flattenLeaves(n.children))
+    else if (n.path) out.push(n)
+  }
+  return out
+}
+const currentGroupLeaves = computed(() => flattenLeaves(currentGroupMenus.value))
 
 // 顶部进度条：切换页面时的简易加载动画
 function runProgress() {
@@ -334,7 +342,7 @@ function rememberPath(path: string) {
  * 菜单项的 index 就是菜单路径（如 /master/brand），这里只切内存态，不碰路由。
  */
 function onMenuSelect(index: string) {
-  if (!index || index.endsWith('-group')) return
+  if (!index || index.endsWith('-group') || index.endsWith('-sub')) return
   goPage(index)
 }
 
@@ -406,7 +414,7 @@ async function loadMenus() {
     const res: any = await api.get('/menu/my-menus')
     const groups = (res.groups || []).filter((g) => g.code !== 'home')
     allMenuGroups.value = groups
-    menuGroups.value = groups.filter((g) => (g.menus || []).length > 1 || isForceGroup(g))
+    menuGroups.value = groups.filter((g) => (g.menus || []).length > 1 || isForceGroup(g) || (g.menus || []).some((m) => (m.children || []).length))
     flatMenus.value = groups
       .filter((g) => (g.menus || []).length === 1 && !isForceGroup(g))
       .map((g) => g.menus[0])
@@ -428,6 +436,15 @@ async function loadMenus() {
 
 const currentGroup = computed(() => {
   for (const g of menuGroups.value) if (g.menus.some((m) => m.path === activePath.value)) return groupName(g)
+  return ''
+})
+/** 当前页面所属的父文件夹名（三级面包屑用） */
+const currentParent = computed(() => {
+  for (const g of allMenuGroups.value) {
+    for (const root of (g.menus || [])) {
+      if (root.children && root.children.some((c) => c.path === activePath.value)) return menuName(root)
+    }
+  }
   return ''
 })
 

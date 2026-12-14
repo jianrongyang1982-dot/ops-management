@@ -114,8 +114,9 @@
         <div v-for="g in menuGroups" :key="g.code" class="menu-group">
           <div class="menu-group-title">{{ isZh ? g.name : (g.name_en || g.name) }}</div>
           <div class="menu-items">
-            <el-checkbox v-for="m in g.menus" :key="m.code" v-model="menuChecked[m.code]" class="menu-check">
-              {{ isZh ? m.name : (m.name_en || m.name) }}
+            <el-checkbox v-for="m in g.menus" :key="m.code" v-model="menuChecked[m.code]" class="menu-check"
+                         :style="{ marginLeft: ((m._level || 1) - 1) * 18 + 'px' }">
+              {{ (m._level > 1 ? '└ ' : '') + (isZh ? m.name : (m.name_en || m.name)) }}
             </el-checkbox>
           </div>
         </div>
@@ -179,6 +180,16 @@ const menuLoading = ref(false)
 const menuGroups = ref<MenuNode[]>([])
 const menuChecked = ref<Record<string, boolean>>({})
 const currentRole = ref('')
+
+/** 把多级菜单树按层级展平为一维（带 _level），供授权勾选；文件夹本身也可勾选授权 */
+function flattenMenu(nodes: any[], level = 1): any[] {
+  const out: any[] = []
+  for (const n of nodes || []) {
+    out.push({ ...n, _level: level })
+    if (n.children && n.children.length) out.push(...flattenMenu(n.children, level + 1))
+  }
+  return out
+}
 
 interface UserRow { usercode: string; accountname?: string; roles: string[] }
 const users = ref<UserRow[]>([])
@@ -256,7 +267,8 @@ async function openRoleMenus(row: RoleRow) {
       api.get('/menu/my-menus'),
       api.get('/menu/role-menus', { params: { role_code: row.role_code } }),
     ])
-    menuGroups.value = menuRes.groups || []
+    const groups = (menuRes.groups || []).map((g: any) => ({ ...g, menus: flattenMenu(g.menus || []) }))
+    menuGroups.value = groups
     const set = new Set(checkedRes.items || [])
     menuChecked.value = {}
     menuGroups.value.forEach((g) => g.menus.forEach((m) => { menuChecked.value[m.code] = set.has(m.code) }))

@@ -32,6 +32,8 @@ T_ACCOUNT = "ucsdb.account"
 T_ADP = "ucsdb.ent_account_dept_post"
 T_POST = "ucsdb.ent_post"
 T_DEPT = "ucsdb.ent_dept"
+T_DEPT_SHOP = "ucsdb.ent_dept_shop"
+T_SHOP = "mdmbasedb.shop"
 T_STAFF = "bidb.ops_staff_type_cfg"
 
 #: 重置密码后的统一初始密码
@@ -90,14 +92,64 @@ def _posts_map(codes: List[str]) -> Dict[str, List[str]]:
     return out
 
 
-def _depts_map(codes: List[str]) -> Dict[str, List[str]]:
-    """按账号聚合部门名称（去重、主岗部门在前）。"""
+def _shop_name_map(shop_ids: List[str]) -> Dict[str, str]:
+    """门店编码 -> 门店名称（mdmbasedb.shop；查询异常时返回空）。"""
+    if not shop_ids:
+        return {}
+    ph = ",".join(["%s"] * len(shop_ids))
+    try:
+        rows = fetch_all(
+            f"SELECT shopid AS c, shopname AS n FROM {T_SHOP} WHERE shopid IN ({ph})",
+            tuple(shop_ids),
+        )
+    except Exception:
+        return {}
+    return {_s(r.get("c")): _s(r.get("n")) for r in rows}
+
+
+def _dept_shop_map(deptcodes: List[str]) -> Dict[str, List[str]]:
+    """部门编码 -> 店权限列表（shopid；'ALL' 表示全部门店；查询异常时返回空）。"""
+    if not deptcodes:
+        return {}
+    ph = ",".join(["%s"] * len(deptcodes))
+    try:
+        rows = fetch_all(
+            f"""
+            SELECT deptcode, shopid
+            FROM {T_DEPT_SHOP}
+            WHERE dbsplitcode = '1' AND deptcode IN ({ph})
+            ORDER BY deptcode, shopid
+            """,
+            tuple(deptcodes),
+        )
+    except Exception:
+        return {}
+    raw: Dict[str, List[str]] = {}
+    for r in rows:
+        dc = _s(r.get("deptcode"))
+        sid = _s(r.get("shopid"))
+        if not dc or not sid:
+            continue
+        raw.setdefault(dc, []).append(sid)
+    shop_ids = sorted({s for lst in raw.values() for s in lst if s != "ALL"})
+    name_map = _shop_name_map(shop_ids)
+    out: Dict[str, List[str]] = {}
+    for dc, lst in raw.items():
+        out[dc] = [
+            "ALL" if s == "ALL" else (f"{s} {name_map[s]}".strip() if name_map.get(s) else s)
+            for s in lst
+        ]
+    return out
+
+
+def _depts_map(codes: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+    """按账号聚合部门（编码+名称）及店权限（去重、主岗部门在前）。"""
     if not codes:
         return {}
     ph = ",".join(["%s"] * len(codes))
     rows = fetch_all(
         f"""
-        SELECT e.usercode, d.deptname, e.ismain
+        SELECT e.usercode, e.deptcode, d.deptname, e.ismain
         FROM {T_ADP} e
         LEFT JOIN {T_DEPT} d ON d.deptcode = e.deptcode AND d.dbsplitcode = '1'
         WHERE e.dbsplitcode = '1' AND e.usercode IN ({ph})
@@ -105,15 +157,29 @@ def _depts_map(codes: List[str]) -> Dict[str, List[str]]:
         """,
         tuple(codes),
     )
-    out: Dict[str, List[str]] = {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    seen: Dict[str, set] = {}
     for r in rows:
         code = _s(r.get("usercode"))
+        deptcode = _s(r.get("deptcode"))
         name = _s(r.get("deptname"))
-        if not code or not name:
+        if not code or not deptcode or not name:
             continue
-        lst = out.setdefault(code, [])
-        if name not in lst:
-            lst.append(name)
+        sset = seen.setdefault(code, set())
+        if deptcode in sset:  # 同一部门可能挂多岗重复出现，去重
+            continue
+        sset.add(deptcode)
+        out.setdefault(code, []).append(
+            {"deptcode": deptcode, "deptname": name, "shops": [], "shop_count": 0, "all": False}
+        )
+    all_deptcodes = sorted({d["deptcode"] for lst in out.values() for d in lst})
+    shopmap = _dept_shop_map(all_deptcodes)
+    for lst in out.values():
+        for d in lst:
+            sc = shopmap.get(d["deptcode"], [])
+            d["all"] = "ALL" in sc
+            d["shops"] = [s for s in sc if s != "ALL"] if d["all"] else sc
+            d["shop_count"] = len(d["shops"])
     return out
 
 

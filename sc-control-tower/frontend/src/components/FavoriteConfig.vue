@@ -52,6 +52,16 @@ const groups = ref([])
 const activeGroup = ref('')
 const checked = ref({})
 
+/** 收藏只针对叶子页面（文件夹 path 为空，不可收藏） */
+function flattenLeaves(nodes: any[]): any[] {
+  const out: any[] = []
+  for (const n of nodes || []) {
+    if (n.children && n.children.length) out.push(...flattenLeaves(n.children))
+    else if (n.path) out.push(n)
+  }
+  return out
+}
+
 const currentMenus = computed(() => {
   const g = groups.value.find((x) => x.code === activeGroup.value)
   return g ? g.menus : []
@@ -64,7 +74,7 @@ async function load() {
       api.get('/menu/my-menus'),
       api.get('/menu/my-favorites'),
     ])
-    groups.value = menuRes.groups || []
+    groups.value = (menuRes.groups || []).map((g: any) => ({ ...g, menus: flattenLeaves(g.menus || []) }))
     activeGroup.value = groups.value[0]?.code || ''
     checked.value = {}
     const favSet = new Set((favRes.items || []).map((x) => x.code))
