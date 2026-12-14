@@ -27,6 +27,8 @@
         <el-button type="primary" :loading="acting" @click="init"><el-icon><MagicStick /></el-icon> {{ t('otbPlan.purchaseSplit.btnInit') }}</el-button>
         <el-button :loading="loading" @click="loadAll"><el-icon><Refresh /></el-icon> {{ t('otbPlan.common.search') }}</el-button>
         <el-button @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.purchaseSplit.btnExport') }}</el-button>
+        <el-button size="small" text type="primary" @click="foldAll"><el-icon><ArrowUp /></el-icon> {{ t('otbPlan.purchaseSplit.foldAll') }}</el-button>
+        <el-button size="small" text type="primary" @click="unfoldAll"><el-icon><ArrowDown /></el-icon> {{ t('otbPlan.purchaseSplit.unfoldAll') }}</el-button>
         <el-button text circle class="collapse-btn"
           :title="searchCollapsed ? t('otbPlan.purchaseSplit.expandQuery') : t('otbPlan.purchaseSplit.collapseQuery')"
           @click="searchCollapsed = !searchCollapsed">
@@ -63,6 +65,16 @@
     </div>
 
     <div class="table-card purchase-card">
+      <!-- 季度确认状态（可折叠） -->
+      <div class="qstatus-head">
+        <span class="qstatus-ttl">{{ t('otbPlan.purchaseSplit.qstatusTtl') }}</span>
+        <el-button text circle class="collapse-btn qs-collapse"
+          :title="qstatusCollapsed ? t('otbPlan.purchaseSplit.expandStatus') : t('otbPlan.purchaseSplit.collapseStatus')"
+          @click="qstatusCollapsed = !qstatusCollapsed">
+          <el-icon><ArrowDown v-if="qstatusCollapsed" /><ArrowUp v-else /></el-icon>
+        </el-button>
+      </div>
+      <div class="qstatus-body" v-show="!qstatusCollapsed">
       <!-- 销售分解季度确认状态 -->
       <div class="qstatus-bar">
         <template v-if="quarterConfirm">
@@ -129,6 +141,7 @@
           <span v-else class="muted">{{ t('otbPlan.purchaseSplit.pHint') }}</span>
         </template>
       </div>
+      </div><!-- /qstatus-body -->
 
       <!-- Step 3–5 说明条 -->
       <div class="pbar step-bar">
@@ -324,6 +337,20 @@ const actingPart = ref<'' | 'new' | 'old'>('')   // 新老品分开确认时，�
 const searchCollapsed = ref(false)               // 查询条件区是否向上折叠
 const kpiCollapsed = ref(false)                   // 顶部「OTB 采购目标总览」是否折叠
 const descCollapsed = ref(false)                  // 「Step 3–5」说明段是否折叠
+const qstatusCollapsed = ref(false)               // 季度确认状态区是否折叠
+
+function foldAll() {                              // 全折叠：收起上方说明/状态，露出下方表格
+  searchCollapsed.value = true
+  kpiCollapsed.value = true
+  qstatusCollapsed.value = true
+  descCollapsed.value = true
+}
+function unfoldAll() {                            // 全展开
+  searchCollapsed.value = false
+  kpiCollapsed.value = false
+  qstatusCollapsed.value = false
+  descCollapsed.value = false
+}
 const loading = ref(false)
 const acting = ref(false)
 
@@ -666,6 +693,9 @@ onMounted(async () => {
 .step-bar { flex-direction: column; align-items: stretch; }
 .pbar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pbar-head .pbar-collapse { color: #12345a; }
+.qstatus-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px 2px; }
+.qstatus-ttl { font-size: 13px; font-weight: 600; color: #12345a; }
+.qstatus-head .qs-collapse { color: #12345a; }
 .pbar-desc { font-size: 12px; color: #7a8797; line-height: 1.55; margin-top: 2px; }
 .pbar-desc :deep(b) { color: #4a5766; }
 
