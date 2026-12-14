@@ -37,8 +37,15 @@
 
     <!-- 顶部 KPI 胶囊卡（对齐原型 .card.hl 蓝色面板 + .kpi.chip） -->
     <div class="kpi-panel" v-if="hasData">
-      <div class="kpi-panel-ttl">{{ t('otbPlan.purchaseSplit.kpiTtl') }}</div>
-      <div class="kpis chipstrip">
+      <div class="kpi-panel-head">
+        <div class="kpi-panel-ttl">{{ t('otbPlan.purchaseSplit.kpiTtl') }}</div>
+        <el-button text circle class="collapse-btn kpi-collapse"
+          :title="kpiCollapsed ? t('otbPlan.purchaseSplit.expandKpi') : t('otbPlan.purchaseSplit.collapseKpi')"
+          @click="kpiCollapsed = !kpiCollapsed">
+          <el-icon><ArrowDown v-if="kpiCollapsed" /><ArrowUp v-else /></el-icon>
+        </el-button>
+      </div>
+      <div class="kpis chipstrip" v-show="!kpiCollapsed">
         <div class="kpi chip main"><span class="k">{{ t('otbPlan.purchaseSplit.kpi1') }}</span><span class="v">{{ fmt3(salesAnnual) }}</span></div>
         <div class="kpi chip">
           <span class="k">{{ t('otbPlan.purchaseSplit.kpi2') }}</span><span class="v">{{ fmt3(newBuyAnnual) }}</span>
@@ -308,6 +315,7 @@ const purchasePartConfirm = ref(false)                                    // 新
 const actingQ = ref(0)
 const actingPart = ref<'' | 'new' | 'old'>('')   // 新老品分开确认时，标记正在提交的分项
 const searchCollapsed = ref(false)               // 查询条件区是否向上折叠
+const kpiCollapsed = ref(false)                   // 顶部「OTB 采购目标总览」是否折叠
 const loading = ref(false)
 const acting = ref(false)
 
@@ -611,7 +619,9 @@ onMounted(async () => {
 
 /* 顶部 KPI 胶囊卡（对齐原型 .card.hl 蓝色面板 + .kpis 四列等宽网格） */
 .kpi-panel { background: #eaf2fb; border: 1px solid #b9d2ee; border-radius: 10px; padding: 12px 16px; margin: 0 0 12px; }
-.kpi-panel-ttl { font-size: 13px; font-weight: 600; color: #12345a; margin-bottom: 10px; }
+.kpi-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.kpi-panel-ttl { font-size: 13px; font-weight: 600; color: #12345a; margin: 0; }
+.kpi-panel-head .kpi-collapse { color: #12345a; }
 .kpis.chipstrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
 @media (max-width: 1080px) { .kpis.chipstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .kpi.chip {
