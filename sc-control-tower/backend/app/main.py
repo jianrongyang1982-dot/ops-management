@@ -21,7 +21,8 @@ from app.routers import (
     auth, dict, containers, sync, dashboard, performance, otb, bu, system, issue,
     menu, operation_log, request_log,     announcement, api_manage, notice, report,
     master_data, order, app_version, mms_otb_target, otb_planning, data_permission,
-    air_shipments, attachment, delivery_check, ration_diff,
+    air_shipments, attachment, delivery_check, ration_diff, otb_price_band,
+    otb_category_rule,
 )
 from app.services.logistics import freightower_service, logistics_service
 from app.services.system import operation_log_service, request_log_service
@@ -367,6 +368,8 @@ app.include_router(order.router)
 app.include_router(app_version.router)
 app.include_router(mms_otb_target.router)
 app.include_router(otb_planning.router)
+app.include_router(otb_price_band.router)
+app.include_router(otb_category_rule.router)
 app.include_router(data_permission.router)
 app.include_router(air_shipments.router)
 app.include_router(attachment.router)

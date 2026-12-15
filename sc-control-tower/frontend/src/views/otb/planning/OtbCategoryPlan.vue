@@ -1,125 +1,106 @@
 <template>
   <div class="list-page">
+    <!-- 查询框 -->
     <div class="search-card">
-      <el-form :inline="true" @submit.prevent>
+      <el-form class="search-grid" @submit.prevent>
         <el-form-item :label="t('otbPlan.common.fiscalYear')">
-          <el-select v-model="fiscalYear" style="width: 130px" @change="loadState">
+          <el-select v-model="fiscalYear" @change="reloadAll">
             <el-option v-for="y in FISCAL_YEARS" :key="y" :label="y" :value="y" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('otbPlan.common.bu')">
-          <el-select v-model="buCode" filterable style="width: 180px" @change="onBuChange">
+          <el-select v-model="buCode" filterable @change="onBuChange">
             <el-option v-for="b in buList" :key="b.bu_code" :label="`${b.bu_code} ${b.bu_name || ''}`" :value="b.bu_code" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('otbPlan.shop.brand')">
-          <el-select v-model="filterBrand" clearable filterable :placeholder="t('otbPlan.common.all')" style="width: 160px" @change="onBrandChange">
+          <el-select v-model="brand" clearable filterable :placeholder="t('otbPlan.common.all')" @change="onBrandChange">
             <el-option v-for="o in brandOpts" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('otbPlan.categoryPlan.colCategory')">
-          <el-select v-model="categoryId" filterable style="width: 220px" @change="loadState">
-            <el-option v-for="c in filteredCategories" :key="c.categoryid" :label="`${c.categoryid} ${c.category_note || ''}`" :value="c.categoryid" />
+        <el-form-item :label="t('otbPlan.categoryRule.colCategory')">
+          <el-select v-model="categoryId" filterable :placeholder="t('otbPlan.common.all')" @change="loadAll">
+            <el-option v-for="c in catOpts" :key="c.categoryid" :label="`${c.categoryid} ${c.category_note || c.categoryname || ''}`" :value="c.categoryid" />
           </el-select>
-        </el-form-item>
-        <el-form-item :label="t('otbPlan.categoryPlan.colQuarter')">
-          <el-radio-group v-model="quarter" size="small" @change="onQuarter">
-            <el-radio-button v-for="q in QUARTER_KEYS" :key="q" :value="q">Q{{ q }}</el-radio-button>
-          </el-radio-group>
         </el-form-item>
       </el-form>
       <div class="search-card-actions">
-        <el-button :loading="loading" @click="loadState"><el-icon><Refresh /></el-icon> {{ t('otbPlan.common.refresh') }}</el-button>
+        <span v-if="restricted" class="restrict-tip">{{ t('otbPlan.categoryRule.restrictedTip') }}</span>
+        <el-button :loading="loading" @click="loadAll"><el-icon><Search /></el-icon> {{ t('otbPlan.categoryRule.search') }}</el-button>
       </div>
     </div>
 
-    <!-- 带出条 -->
-    <div class="carry-bar">
-      <div class="carry-item">
-        <span class="k">{{ t('otbPlan.categoryPlan.carryC') }}</span>
-        <span class="v">{{ carryText }}</span>
-      </div>
-      <div class="carry-item">
-        <span class="k">{{ t('otbPlan.categoryPlan.carryAmount') }}</span>
-        <span class="v">{{ fmt(carryAmount) }} AED 万元</span>
-      </div>
-      <div class="carry-item">
-        <span class="k">{{ t('otbPlan.categoryPlan.carryAllocated') }}</span>
-        <span class="v">{{ fmt(allocated) }}（{{ mixSum.toFixed(2) }}%）</span>
-      </div>
-      <div class="carry-item">
-        <span class="k">{{ t('otbPlan.categoryPlan.carryRemaining') }}</span>
-        <span class="v" :class="{ neg: remaining < 0 }">{{ fmt(remaining) }}</span>
-      </div>
-      <div class="carry-actions">
-        <el-button size="small" :loading="loading" @click="initDoc">{{ t('otbPlan.categoryPlan.initBtn') }}</el-button>
-        <el-button size="small" type="primary" :loading="loading" @click="carryFromC">{{ t('otbPlan.categoryPlan.carryBtn') }}</el-button>
+    <!-- 季度新老品确认状态条 -->
+    <div class="confirm-bar">
+      <div class="confirm-title">{{ t('otbPlan.categoryRule.confirmTitle') }}</div>
+      <div class="confirm-quarters">
+        <div v-for="q in QKEYS" :key="q" class="q-card">
+          <div class="q-head">Q{{ q }}</div>
+          <div class="q-line">
+            <span class="tag-k">{{ t('otbPlan.categoryRule.newStatus') }}</span>
+            <el-tag size="small" :type="statusType(conf.q(q).new_status)">{{ statusText(conf.q(q).new_status) }}</el-tag>
+            <span class="amt">{{ fmt(conf.q(q).new_amount, 0) }}</span>
+          </div>
+          <div class="q-line">
+            <span class="tag-k">{{ t('otbPlan.categoryRule.oldStatus') }}</span>
+            <el-tag size="small" :type="statusType(conf.q(q).old_status)">{{ statusText(conf.q(q).old_status) }}</el-tag>
+            <span class="amt">{{ fmt(conf.q(q).old_amount, 0) }}</span>
+          </div>
+        </div>
       </div>
     </div>
 
+    <!-- 表格 -->
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-tag size="small" type="info">{{ t('otbPlan.categoryPlan.ruleTag') }}</el-tag>
+          <el-tag size="small" type="info">{{ t('otbPlan.categoryRule.title') }}</el-tag>
+          <span class="muted">{{ t('otbPlan.categoryRule.importTip') }}</span>
         </div>
         <div class="table-toolbar-right">
-          <span class="muted">{{ t('otbPlan.categoryPlan.ruleTip') }}</span>
+          <el-button size="small" type="primary" :loading="importing" :disabled="!categoryId" @click="doImport">
+            <el-icon><Download /></el-icon> {{ t('otbPlan.categoryRule.btnImport') }}
+          </el-button>
+          <el-button size="small" :loading="saving" :disabled="!rows.length" @click="doSave">
+            {{ t('otbPlan.categoryRule.saveBtn') }}
+          </el-button>
         </div>
       </div>
 
       <div class="table-flex">
-        <el-table :data="displayRows" v-loading="loading" border size="small" height="100%" :row-class-name="rowClass">
-          <el-table-column prop="level" :label="t('otbPlan.categoryPlan.colLevel')" width="90" align="center" />
-          <el-table-column prop="group_name" :label="t('otbPlan.categoryPlan.colGroup')" width="130" show-overflow-tooltip />
-          <el-table-column prop="subgroup_name" :label="t('otbPlan.categoryPlan.colSubgroup')" width="130" show-overflow-tooltip />
-          <el-table-column prop="subsub_name" :label="t('otbPlan.categoryPlan.colSubsub')" width="130" show-overflow-tooltip />
-          <el-table-column prop="band" :label="t('otbPlan.categoryPlan.colBand')" width="120" />
-          <el-table-column :label="t('otbPlan.categoryPlan.colStrategy')" width="130" align="right">
+        <el-table :data="rows" v-loading="loading" border size="small" height="100%">
+          <el-table-column type="index" :label="t('otbPlan.categoryRule.colSeq')" width="56" align="center" />
+          <el-table-column prop="category_name" :label="t('otbPlan.categoryRule.colCategory')" width="120" show-overflow-tooltip>
             <template #default="{ row }">
-              <el-input-number
-                v-if="row.editable"
-                :model-value="Number(cells[`strategy|${row.key}`] ?? 1)"
-                :controls="false" :precision="4" :step="0.01" size="small" style="width: 100%"
-                @change="(v: number | undefined) => setCell(`strategy|${row.key}`, v)"
-              />
-              <span v-else>—</span>
+              <span>{{ row.category_name || row.category_name_en }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('otbPlan.categoryPlan.colMix')" width="120" align="right">
+          <el-table-column prop="group_name" :label="t('otbPlan.categoryRule.colGroup')" width="130" show-overflow-tooltip />
+          <el-table-column prop="subgroup_name" :label="t('otbPlan.categoryRule.colSubgroup')" width="130" show-overflow-tooltip />
+          <el-table-column prop="subsub_name" :label="t('otbPlan.categoryRule.colSubsub')" width="150" show-overflow-tooltip />
+          <el-table-column :label="t('otbPlan.categoryRule.colStrategy')" width="120" align="center">
             <template #default="{ row }">
-              <el-input-number
-                v-if="row.editable"
-                :model-value="Number(cells[`mix|${row.key}`] ?? 0)"
-                :controls="false" :precision="2" :min="0" :max="100" size="small" style="width: 100%"
-                @change="(v: number | undefined) => setCell(`mix|${row.key}`, v)"
-              />
-              <span v-else>{{ Number(row.mix || 0).toFixed(2) }}</span>
+              <el-select v-model="row.strategy" size="small" clearable :placeholder="t('otbPlan.common.all')">
+                <el-option :label="t('otbPlan.categoryRule.strategyKey')" value="key" />
+                <el-option :label="t('otbPlan.categoryRule.strategyNormal')" value="normal" />
+                <el-option :label="t('otbPlan.categoryRule.strategyOther')" value="other" />
+              </el-select>
             </template>
           </el-table-column>
-          <el-table-column :label="t('otbPlan.categoryPlan.colAmount')" width="130" align="right">
-            <template #default="{ row }"><b>{{ fmt(row.amount) }}</b></template>
-          </el-table-column>
-          <el-table-column v-for="q in QUARTER_KEYS" :key="`n-${q}`" :label="t('otbPlan.categoryPlan.colNewQty', { q })" width="112" align="right">
+          <el-table-column :label="t('otbPlan.categoryRule.colAvg')" width="120" align="right">
             <template #default="{ row }">
-              <el-input-number
-                v-if="row.editable"
-                :model-value="Number(cells[`qty${q}|${row.key}`] ?? 0)"
-                :controls="false" :precision="0" :min="0" size="small" style="width: 100%"
-                @change="(v: number | undefined) => setCell(`qty${q}|${row.key}`, v)"
-              />
-              <span v-else>{{ Number(row[`qty${q}`] || 0) }}</span>
+              <el-input-number v-model="row.avg_price" :controls="false" :precision="2" size="small" style="width: 100%" />
             </template>
           </el-table-column>
-          <el-table-column :label="t('otbPlan.categoryPlan.colSku')" width="100" align="right">
-            <template #default="{ row }">{{ Number(row.sku || 0) }}</template>
+          <el-table-column :label="t('otbPlan.categoryRule.colBand')" width="140" align="center">
+            <template #default="{ row }">
+              <el-input v-model="row.band" size="small" />
+            </template>
           </el-table-column>
         </el-table>
-      </div>
-
-      <div class="totals">
-        <span class="muted">
-          {{ t('otbPlan.categoryPlan.totalsLine', { q: quarter, months: QUARTER_MONTHS[quarter].join(' / ') }) }}
-        </span>
+        <div v-if="!loading && !rows.length" class="empty-hint">
+          {{ ready ? t('otbPlan.categoryRule.emptyHint') : t('otbPlan.categoryRule.notReady') }}
+        </div>
       </div>
     </div>
   </div>
@@ -129,203 +110,174 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
+import { Search, Download } from '@element-plus/icons-vue'
+import { otbCategoryRuleApi } from '../../../api/otbCategoryRule'
 import { otbPlanningApi } from '../../../api/otbPlanning'
-import { FISCAL_YEARS, QUARTER_KEYS, QUARTER_MONTHS, fmt } from './shared'
+import { FISCAL_YEARS, fmt } from './shared'
 
 const { t } = useI18n()
-
-interface GridRow {
-  key: string
-  level: string
-  group_name: string
-  subgroup_name: string
-  subsub_name: string
-  band: string
-  mix: number
-  amount: number
-  sku: number
-  editable: boolean
-  kind: 'band' | 'subsub' | 'ttl'
-  qty1?: number
-  qty2?: number
-  qty3?: number
-  qty4?: number
-}
+const QKEYS = [1, 2, 3, 4]
 
 const fiscalYear = ref(FISCAL_YEARS[0])
 const buCode = ref('')
+const brand = ref('')
 const categoryId = ref('')
-const filterBrand = ref('')
-const quarter = ref(1)
 const buList = ref<any[]>([])
-const categories = ref<any[]>([])
-const planRows = ref<any[]>([])
-const cells = ref<Record<string, any>>({})
-const carry = ref<any>({ cat: '', q: 1, amt: 0 })
-const status = ref('none')
+const brandOpts = ref<any[]>([])
+const catOpts = ref<any[]>([])
+const rows = ref<any[]>([])
+const quarters = ref<any>({})
+const ready = ref(true)
+const restricted = ref(false)
 const loading = ref(false)
+const importing = ref(false)
+const saving = ref(false)
 
-/** 品牌下拉：按当前 BU 下品类所属品牌（brand_name，来自品牌-品类关系）聚合 */
-const brandOpts = computed(() => {
-  const set = new Set<string>()
-  categories.value.forEach((c) => { const b = String(c.brand_name || ''); if (b) set.add(b) })
-  return [...set].map((b) => ({ value: b, label: b }))
-})
-/** 按品牌过滤后的品类选项 */
-const filteredCategories = computed(() =>
-  categories.value.filter((c) => !filterBrand.value || String(c.brand_name || '') === filterBrand.value))
+const conf = {
+  q: (q: number) => quarters.value?.[`q${q}`] || { new_status: 'draft', old_status: 'draft', new_amount: 0, old_amount: 0 },
+}
 
-const carryAmount = computed(() => Number(carry.value?.amt || 0))
-const carryText = computed(() =>
-  carry.value?.cat ? `${carry.value.cat} · Q${carry.value.q} · ${fmt(carry.value.amt)} AED` : t('otbPlan.categoryPlan.carryEmpty'))
+function statusType(s: string) {
+  return s === 'confirmed' ? 'success' : 'info'
+}
+function statusText(s: string) {
+  return s === 'confirmed' ? t('otbPlan.categoryRule.confirmed') : t('otbPlan.categoryRule.draft')
+}
 
-/** 价格带行 → 汇总行 */
-const gridRows = computed<GridRow[]>(() => {
-  const bands = planRows.value.filter((r) => String(r.category_id) === categoryId.value)
-  const bandRows: GridRow[] = bands.map((r, i) => {
-    const key = `${r.subsub_name_en || r.subsub_name || 'NA'}|${r.band || 'DEFAULT'}|${i}`
-    const mix = Number(cells.value[`mix|${key}`] ?? 0)
-    const strategy = Number(cells.value[`strategy|${key}`] ?? 1)
-    return {
-      key, level: t('otbPlan.categoryPlan.levelBand'), group_name: r.group_name, subgroup_name: r.subgroup_name,
-      subsub_name: r.subsub_name, band: r.band || 'DEFAULT',
-      mix, amount: carryAmount.value * strategy * (mix / 100), sku: Number(r.sku_qty || 0),
-      editable: true, kind: 'band',
-      qty1: Number(cells.value[`qty1|${key}`] ?? 0), qty2: Number(cells.value[`qty2|${key}`] ?? 0),
-      qty3: Number(cells.value[`qty3|${key}`] ?? 0), qty4: Number(cells.value[`qty4|${key}`] ?? 0),
-    }
-  })
-  // 小类汇总（只读）
-  const bySub = new Map<string, GridRow>()
-  bandRows.forEach((r) => {
-    const k = r.subsub_name || t('otbPlan.categoryPlan.uncategorized')
-    const cur = bySub.get(k) || {
-      key: `sub|${k}`, level: t('otbPlan.categoryPlan.levelSub'), group_name: r.group_name, subgroup_name: r.subgroup_name,
-      subsub_name: k, band: '', mix: 0, amount: 0, sku: 0, editable: false, kind: 'subsub',
-      qty1: 0, qty2: 0, qty3: 0, qty4: 0,
-    }
-    cur.mix += r.mix
-    cur.amount += r.amount
-    cur.sku += r.sku
-    cur.qty1 = (cur.qty1 || 0) + (r.qty1 || 0)
-    cur.qty2 = (cur.qty2 || 0) + (r.qty2 || 0)
-    cur.qty3 = (cur.qty3 || 0) + (r.qty3 || 0)
-    cur.qty4 = (cur.qty4 || 0) + (r.qty4 || 0)
-    bySub.set(k, cur)
-  })
-  const subs = Array.from(bySub.values())
-  const ttl: GridRow = {
-    key: 'ttl', level: t('otbPlan.categoryPlan.levelTtl'), group_name: '', subgroup_name: '', subsub_name: categoryId.value,
-    band: '', mix: subs.reduce((s, r) => s + r.mix, 0), amount: subs.reduce((s, r) => s + r.amount, 0),
-    sku: subs.reduce((s, r) => s + r.sku, 0), editable: false, kind: 'ttl',
-    qty1: subs.reduce((s, r) => s + (r.qty1 || 0), 0), qty2: subs.reduce((s, r) => s + (r.qty2 || 0), 0),
-    qty3: subs.reduce((s, r) => s + (r.qty3 || 0), 0), qty4: subs.reduce((s, r) => s + (r.qty4 || 0), 0),
-  }
-  return [...bandRows, ...subs, ttl]
-})
+async function loadBu() {
+  const b = await otbPlanningApi.buOptions()
+  buList.value = b.items || []
+  if (buList.value.length && !buCode.value) buCode.value = buList.value[0].bu_code
+}
 
-const displayRows = computed(() => gridRows.value)
-const mixSum = computed(() => gridRows.value.filter((r) => r.kind === 'band').reduce((s, r) => s + r.mix, 0))
-const allocated = computed(() => gridRows.value.filter((r) => r.kind === 'band').reduce((s, r) => s + r.amount, 0))
-const remaining = computed(() => carryAmount.value - allocated.value)
-
-function rowClass({ row }: { row: GridRow }) {
-  return row.kind === 'band' ? '' : 'sum-row'
+async function loadBrands() {
+  const res = await otbCategoryRuleApi.brands(buCode.value)
+  brandOpts.value = res.items || []
+  if (!brand.value && brandOpts.value.length) brand.value = brandOpts.value[0].value
 }
 
 async function loadCategories() {
-  const res = await otbPlanningApi.planAutoPreview(fiscalYear.value, buCode.value)
-  categories.value = res.items || []
-  const list = filteredCategories.value
-  if (list.length && !list.some((c) => String(c.categoryid) === String(categoryId.value))) {
-    categoryId.value = list[0].categoryid
+  const res = await otbCategoryRuleApi.categories(buCode.value, brand.value)
+  catOpts.value = res.items || []
+  restricted.value = !!res.restricted
+  if (!catOpts.value.some((c: any) => String(c.categoryid) === String(categoryId.value))) {
+    categoryId.value = catOpts.value.length ? catOpts.value[0].categoryid : ''
   }
 }
 
-/** 切换 BU：清空品牌筛选并重载品类与状态 */
-async function onBuChange() {
-  filterBrand.value = ''
-  categories.value = []
-  await loadCategories()
-  await loadState()
-}
-
-/** 切换品牌：把品类重置为该品牌下的第一个品类 */
-async function onBrandChange() {
-  const list = filteredCategories.value
-  categoryId.value = list.length ? list[0].categoryid : ''
-  if (categoryId.value) await loadState()
-}
-
-async function loadState() {
-  if (!categoryId.value) return
+async function loadAll() {
+  if (!categoryId.value) { rows.value = []; quarters.value = {}; return }
   loading.value = true
   try {
-    const [st, plan] = await Promise.all([
-      otbPlanningApi.categoryPlanState(fiscalYear.value, buCode.value, categoryId.value),
-      otbPlanningApi.planList(fiscalYear.value, buCode.value),
+    const [r, c] = await Promise.all([
+      otbCategoryRuleApi.rows({
+        fiscalYear: fiscalYear.value, buCode: buCode.value, brand: brand.value, categoryId: categoryId.value,
+      }),
+      otbCategoryRuleApi.confirm({
+        fiscalYear: fiscalYear.value, buCode: buCode.value, categoryId: categoryId.value,
+      }),
     ])
-    const doc = st.doc || {}
-    cells.value = doc.cells || {}
-    carry.value = doc.carry || { cat: '', q: 1, amt: 0 }
-    status.value = st.status || 'none'
-    planRows.value = plan.items || []
-  } finally { loading.value = false }
+    rows.value = (r.items || []).map((x: any) => ({ ...x, avg_price: Number(x.avg_price || 0) }))
+    quarters.value = c.quarters || {}
+    ready.value = r.ready !== false
+  } finally {
+    loading.value = false
+  }
 }
 
-async function initDoc() {
-  loading.value = true
+async function reloadAll() {
+  await loadAll()
+}
+
+async function onBuChange() {
+  brand.value = ''
+  catOpts.value = []
+  categoryId.value = ''
+  rows.value = []
+  quarters.value = {}
+  await loadBrands()
+  await loadCategories()
+  await loadAll()
+}
+
+async function onBrandChange() {
+  await loadCategories()
+  await loadAll()
+}
+
+async function doImport() {
+  if (!categoryId.value) { ElMessage.warning(t('otbPlan.categoryRule.msgPickCat')); return }
+  importing.value = true
   try {
-    await otbPlanningApi.categoryPlanInit(fiscalYear.value, buCode.value, categoryId.value)
-    ElMessage.success(t('otbPlan.categoryPlan.initOk'))
-    await loadState()
-  } finally { loading.value = false }
+    const res = await otbCategoryRuleApi.importFromPlan({
+      fiscalYear: fiscalYear.value, buCode: buCode.value, brand: brand.value, categoryId: categoryId.value,
+    })
+    const { inserted = 0, updated = 0, skipped = 0, total = 0 } = res || {}
+    if (!total) {
+      ElMessage.warning(t('otbPlan.categoryRule.importEmpty'))
+    } else {
+      ElMessage.success(t('otbPlan.categoryRule.importOk', { inserted, updated, skipped }))
+    }
+    await loadAll()
+  } finally {
+    importing.value = false
+  }
 }
 
-async function carryFromC() {
-  loading.value = true
+async function doSave() {
+  saving.value = true
   try {
-    const res = await otbPlanningApi.categoryPlanCarry(fiscalYear.value, buCode.value, categoryId.value, quarter.value)
-    carry.value = { ...res.carry, amt: carry.value.amt }
-    ElMessage.success(t('otbPlan.categoryPlan.carryOk', { cat: res.carry.cat, q: res.carry.q, months: res.months.join('/') }))
-    await loadState()
-  } finally { loading.value = false }
-}
-
-async function onQuarter() {
-  await carryFromC()
-}
-
-async function setCell(field: string, value: number | undefined) {
-  if (value === undefined || value === null) return
-  cells.value = { ...cells.value, [field]: value }
-  await otbPlanningApi.categoryPlanCell({
-    field, value, fiscalYear: fiscalYear.value, buCode: buCode.value, categoryId: categoryId.value,
-  })
+    await otbCategoryRuleApi.save({
+      fiscalYear: fiscalYear.value, buCode: buCode.value, brand: brand.value, categoryId: categoryId.value,
+      rows: rows.value.map((r: any) => ({
+        id: r.id, strategy: r.strategy, band: r.band, avg_price: r.avg_price,
+        subsub_name: r.subsub_name, subsub_name_en: r.subsub_name_en,
+      })),
+    })
+    ElMessage.success(t('otbPlan.categoryRule.saveOk'))
+    await loadAll()
+  } finally {
+    saving.value = false
+  }
 }
 
 onMounted(async () => {
-  const b = await otbPlanningApi.buOptions()
-  buList.value = b.items || []
-  if (buList.value.length) buCode.value = buList.value[0].bu_code
+  await loadBu()
+  await loadBrands()
   await loadCategories()
-  await loadState()
+  await loadAll()
 })
 </script>
 
 <style scoped>
-.muted { color: var(--el-text-color-secondary); font-size: 12px; }
-.neg { color: var(--el-color-danger); }
-.carry-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 24px;
-  padding: 10px 16px; margin-bottom: 12px;
-  background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter); border-radius: 6px;
+.muted { color: var(--el-text-color-secondary); font-size: 12px; margin-left: 8px; }
+.restrict-tip { color: var(--el-text-color-secondary); font-size: 12px; margin-right: 12px; align-self: center; }
+
+.confirm-bar {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px 16px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
 }
-.carry-item { display: flex; align-items: baseline; gap: 8px; }
-.carry-item .k { font-size: 12px; color: var(--el-text-color-secondary); }
-.carry-item .v { font-size: 14px; font-weight: 600; }
-.carry-actions { margin-left: auto; display: flex; gap: 8px; }
-.totals { padding: 8px 12px; border-top: 1px solid var(--el-border-color-lighter); font-size: 13px; }
-:deep(.sum-row) { background: var(--el-fill-color-lighter); font-weight: 600; }
+.confirm-title { font-size: 13px; font-weight: 600; color: var(--el-text-color-regular); white-space: nowrap; }
+.confirm-quarters { display: flex; gap: 12px; flex-wrap: wrap; flex: 1; }
+.q-card {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 190px; padding: 6px 12px;
+  background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter); border-radius: 6px;
+}
+.q-head { font-size: 12px; font-weight: 700; color: var(--el-color-primary); }
+.q-line { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.q-line .tag-k { color: var(--el-text-color-secondary); width: 28px; }
+.q-line .amt { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.table-flex { position: relative; }
+.empty-hint {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--el-text-color-secondary); font-size: 13px;
+  pointer-events: none;
+}
 </style>

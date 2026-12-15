@@ -21,6 +21,8 @@ TABLES = {
     "fiscal": "OTB_business_fiscal_year",
     "owner": "OTB_category_owner",
     "plan": "OTB_merchandise_plan",
+    "price_band": "OTB_category_price_band",
+    "category_rule": "OTB_category_rule",
     "country_target": "OTB_country_sales_target",
     "shop_target": "OTB_shop_sales_target",
     "total_target": "OTB_total_sales_target",
@@ -142,6 +144,11 @@ def upsert_row(key: str, data: Dict[str, Any], unique_fields: Iterable[str]) -> 
 
 def delete_row(key: str, row_id: int) -> int:
     return execute(f"DELETE FROM {table(key)} WHERE id=%s", (row_id,))
+
+
+def delete_where(key: str, where: str, params: tuple = ()) -> int:
+    """按条件批量删除（用于「类别价格带」按小类重建多价格带行等场景）。"""
+    return execute(f"DELETE FROM {table(key)} WHERE {where}", params)
 
 
 def clear_split_lines(key: str, split_id: int) -> int:

@@ -62,7 +62,7 @@ export const otbPlanningApi = {
     api.post(`${BASE}/owner/save`, payload),
 
   // 5 商品企划
-  planList: (fiscalYear: string, buCode = '') => api.get(`${BASE}/plan/list`, { params: { fiscalYear, buCode } }),
+  planList: (fiscalYear: string, buCode = '', brand = '') => api.get(`${BASE}/plan/list`, { params: { fiscalYear, buCode, brand } }),
   planAutoPreview: (fiscalYear: string, buCode = '') =>
     api.get(`${BASE}/plan/auto-preview`, { params: { fiscalYear, buCode } }),
   planAutoGenerate: (fiscalYear: string, buCode: string) =>

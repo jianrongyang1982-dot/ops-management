@@ -38,6 +38,7 @@ import OtbShopSalesQuery from '../views/otb/planning/OtbShopSalesQuery.vue'
 import OtbSalesTargetSplit from '../views/otb/planning/OtbSalesTargetSplit.vue'
 import OtbPurchaseTargetSplit from '../views/otb/planning/OtbPurchaseTargetSplit.vue'
 import OtbCategoryPlan from '../views/otb/planning/OtbCategoryPlan.vue'
+import OtbCategoryPriceBand from '../views/otb/planning/OtbCategoryPriceBand.vue'
 import SystemLoginLog from '../views/system/SystemLoginLog.vue'
 import SystemOnlineUsers from '../views/system/SystemOnlineUsers.vue'
 import SystemChangePassword from '../views/system/SystemChangePassword.vue'
@@ -108,6 +109,7 @@ export const VIEW_MAP: Record<string, any> = {
   '/otb/otb_business_fiscal_year': OtbBusinessFiscalYear,
   '/otb/otb_category_owner': OtbCategoryOwner,
   '/otb/otb_merchandise_plan': OtbMerchandisePlan,
+  '/otb/otb_category_price_band': OtbCategoryPriceBand,
   '/otb/otb_param_setting': OtbParamSetting,
 
   // OTB 编制 · 目标编制

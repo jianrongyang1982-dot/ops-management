@@ -296,7 +296,8 @@ def _set_cell(key: str, row_id: int, field: str, value: Any, operator: str) -> D
         "fiscal": {"fiscal_year", "bu_code", "status"},
         "owner": {"usercode", "accountname", "postcode", "postname", "categoryid", "category_name", "category_name_en", "is_primary", "status"},
         "plan": {"category_id", "category_name", "category_name_en", "group_name", "group_name_en",
-                 "subgroup_name", "subgroup_name_en", "subsub_name", "subsub_name_en", "band", "avg_price", "sku_qty", "sort_no", "status"},
+                 "subgroup_name", "subgroup_name_en", "subsub_name", "subsub_name_en", "band", "avg_price",
+                 "spu_qty", "skc_qty", "sku_qty", "brand", "sort_no", "status"},
         "country_target": {f"m{i}" for i in range(1, 13)} | {"exrate", "tax_rate", "src_currency"},
         "shop_target": {f"m{i}" for i in range(1, 13)} | {"exrate", "tax_rate", "src_currency"},
         "sales_split_line": {f"q{q}_share" for q in range(1, 5)},
@@ -1055,11 +1056,15 @@ def plan_auto_generate(payload: ActionIn, user: dict = Depends(get_current_user)
 
 
 @router.get("/plan/list")
-def plan_list(fiscalYear: str = "FY2027", buCode: str = "", user: dict = Depends(get_current_user)):
+def plan_list(fiscalYear: str = "FY2027", buCode: str = "", brand: str = "", user: dict = Depends(get_current_user)):
     where, params = "fiscal_year=%s", [fiscalYear]
     if buCode:
         where += " AND bu_code=%s"
         params.append(buCode)
+    # 未执行加列脚本前 brand 列可能不存在，缺列时跳过品牌过滤以免 1054
+    if brand and store.column_exists("plan", "brand"):
+        where += " AND brand=%s"
+        params.append(brand)
     return {"items": store.list_rows("plan", where, tuple(params), "sort_no, category_id, band")}
 
 
