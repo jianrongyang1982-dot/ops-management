@@ -9,7 +9,8 @@
      带出 Strategy（category_tag：key=重点 / normal=常规 / other=其它）。
   3) 季度新老品确认：状态与金额取自「采购分解」
      OTB_purchase_split.q*_new_status / q*_old_status
-     OTB_purchase_split_line（table_code='A' 新品 / 'B' 老品）的 q*_total。
+     OTB_purchase_split_line（table_code='A' 新品 / 'B' 老品 / 'C' 总目标）的 q*_total。
+     tc_amount（表 C 采买总额）用于品类规则表 TTL 汇总行的「采买金额」。
   4) 保存：Strategy / 价格带 / 均价 可人工编辑并落库（OTB_category_rule）。
 
 所有业务表在 bidb 库；表未创建或加列脚本未执行时统一优雅降级，不抛 1054。
@@ -167,7 +168,7 @@ def list_rows(fiscalYear: str = "FY2027", buCode: str = "", brand: str = "",
 def get_confirm(fiscalYear: str = "FY2027", buCode: str = "", categoryId: str = "",
                 user: dict = Depends(get_current_user)):
     empty = {f"q{q}": {"new_status": "draft", "old_status": "draft",
-                       "new_amount": 0, "old_amount": 0} for q in range(1, 5)}
+                       "new_amount": 0, "old_amount": 0, "tc_amount": 0} for q in range(1, 5)}
     try:
         master = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (fiscalYear, buCode))
     except Exception:  # noqa: BLE001
@@ -180,6 +181,7 @@ def get_confirm(fiscalYear: str = "FY2027", buCode: str = "", categoryId: str = 
     by_code = {str(l.get("table_code")): l for l in lines}
     new_line = by_code.get("A") or {}
     old_line = by_code.get("B") or {}
+    tc_line = by_code.get("C") or {}
     result: Dict[str, Any] = {}
     for q in range(1, 5):
         result[f"q{q}"] = {
@@ -187,6 +189,7 @@ def get_confirm(fiscalYear: str = "FY2027", buCode: str = "", categoryId: str = 
             "old_status": _s(master.get(f"q{q}_old_status")) or "draft",
             "new_amount": float(new_line.get(f"q{q}_total") or 0),
             "old_amount": float(old_line.get(f"q{q}_total") or 0),
+            "tc_amount": float(tc_line.get(f"q{q}_total") or 0),
         }
     confirmed = all(
         result[f"q{q}"]["new_status"] == "confirmed" and result[f"q{q}"]["old_status"] == "confirmed"
@@ -206,6 +209,13 @@ def _price_band_tag_map(fiscal_year: str, bu_code: str, brand: str, category_id:
             "fiscal_year=%s AND bu_code=%s AND brand=%s AND category_id=%s",
             (fiscal_year, bu_code, brand, category_id),
         )
+        # 当前品牌无设定时回退到「全部品牌(brand='')」
+        if not rows and (brand or "").strip():
+            rows = store.list_rows(
+                "price_band",
+                "fiscal_year=%s AND bu_code=%s AND brand=%s AND category_id=%s",
+                (fiscal_year, bu_code, "", category_id),
+            )
     except Exception:  # noqa: BLE001
         return {}
     m: Dict[str, str] = {}

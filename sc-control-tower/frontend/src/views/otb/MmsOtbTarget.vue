@@ -488,13 +488,17 @@ function cellKeyOf(row: any, i: any): string | null {
   return typeof i === 'number' ? (row.cellKeys?.[i] || null) : null
 }
 function cellValueOf(row: any, i: any): string {
-  return typeof i === 'number' ? String(row.cells?.[i] ?? '') : ''
+  if (typeof i !== 'number') return ''
+  // 派生计算列（26YTD Sales Mix%/OTB Mix/采买金额/Planned Buy Qty/Depth SKU/
+  // 金额比例/分配总金额/月份系数/Full Plan/开发需求）暂不计算，按原型留空占位
+  if (i >= 7) return ''
+  return String(row.cells?.[i] ?? '')
 }
-function cellClass(row: any, i: any) {
+function cellClass(row: any, i: number) {
   if (i === 9 && row.index === 0) return 'num otb-total'
   if (i === 26) return 'dev'
-  if (i >= 5 && i <= 11) return 'num derived'
-  if (i >= 13 && i <= 22) return 'num derived'
+  if (i === 5 || i === 6) return 'txt'
+  if (i >= 7 && i <= 26) return 'num derived'
   return row.type === 'ttl' || row.type === 'sub' ? 'sum' : 'txt'
 }
 
@@ -629,4 +633,23 @@ onMounted(load)
 .mms-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; margin-bottom: 8px; }
 .mms-filters b { color: #1d4ed8; }
 .mms-note { font-size: 11px; color: #7b8794; margin-top: 8px; }
+
+/* ===== 品类规划（原型风格）：深藏青两级表头 + 白字 ===== */
+.mms-grid.m2 thead th {
+  background: #12365c !important;
+  color: #ffffff !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18) !important;
+  font-weight: 600;
+  white-space: normal;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+.mms-grid.m2 thead tr:first-child th.g3 {
+  background: #0f2b46 !important;
+}
+.mms-grid.m2 thead tr:nth-child(2) th {
+  background: #12365c !important;
+}
+.mms-grid.m2 td.lbl { color: #1f2d3d; }
 </style>

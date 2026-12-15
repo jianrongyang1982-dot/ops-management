@@ -51,6 +51,7 @@
             </el-form-item>
             <el-form-item :label="t('otbPlan.shop.brand')">
               <el-select v-model="brand" filterable :placeholder="t('otbPlan.common.all')" style="width: 170px" @change="onBrandChange">
+                <el-option :label="t('otbPlan.common.all')" value="" />
                 <el-option v-for="b in brandOpts" :key="b" :label="b" :value="b" />
               </el-select>
             </el-form-item>
@@ -210,7 +211,8 @@ async function loadBu() {
 async function loadBrands() {
   const r = await otbPriceBandApi.brands(buCode.value)
   brandOpts.value = (r.items || []).map((x: any) => x.brand_name)
-  if (!brand && brandOpts.value.length) brand.value = brandOpts.value[0]
+  // 默认按「全部品牌(brand='')」维护，兼容已在全部品牌下配置的价格带；
+  // 需要按品牌细分时再手动选择具体品牌。
 }
 
 async function loadTree() {

@@ -289,6 +289,7 @@ async function initFromBand() {
       fiscalYear: fiscalYear.value, buCode: buCode.value, brand: brand.value, categoryId: cid,
     })
     if (res.total === 0) ElMessage.warning(res.message || t('otbPlan.merch.initEmpty'))
+    else if (res.created === 0 && (res.skipped || 0) > 0) ElMessage.warning(t('otbPlan.merch.initSkipped', { s: res.skipped }))
     else ElMessage.success(t('otbPlan.merch.initOk', { c: res.created, t: res.total }))
     await loadData()
   } finally { generating.value = false }

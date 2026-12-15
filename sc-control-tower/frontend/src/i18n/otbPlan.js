@@ -151,6 +151,7 @@ export const otbPlan = {
       msgBrand: '请先选择品牌', msgPickCat: '请在左侧品类树中选择一个品类',
       initOk: '已从类别价格带设定带出 {c} 行（该品类设定共 {t} 条）',
       initEmpty: '该品类下暂无类别价格带设定',
+      initSkipped: '该品类下共有 {s} 个小类未设定价格带/均价，已跳过，无数据带出',
     },
     priceBand: {
       treeTitle: '品类树', collapseTree: '收起品类树', expandTree: '展开品类树',
@@ -308,6 +309,7 @@ export const otbPlan = {
       noCategory: '无可用品类（可能未配置品类数据权限）',
       restrictedTip: '品类已按你的数据权限过滤',
       msgPickCat: '请先选择品类',
+      viewQuarter: '查看季度',
     },
     mms: {
       title: 'MMS 2027 OTB 采买目标',
@@ -513,6 +515,7 @@ export const otbPlan = {
       msgBrand: 'Please select a brand first', msgPickCat: 'Please pick a category from the tree on the left',
       initOk: 'Brought over {c} rows from price band settings ({t} settings in this category)',
       initEmpty: 'No price band settings under this category',
+      initSkipped: '{s} sub-sub groups under this category have no price band/avg price set; skipped, nothing imported',
     },
     priceBand: {
       treeTitle: 'Category Tree', collapseTree: 'Collapse tree', expandTree: 'Expand tree',
@@ -671,6 +674,7 @@ export const otbPlan = {
       noCategory: 'No available category (category data permission may not be configured)',
       restrictedTip: 'Categories filtered by your data permission',
       msgPickCat: 'Please select a category first',
+      viewQuarter: 'Quarter',
     },
     mms: {
       title: 'MMS 2027 OTB Purchase Target',

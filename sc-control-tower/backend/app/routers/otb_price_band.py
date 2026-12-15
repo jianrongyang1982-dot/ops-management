@@ -365,8 +365,15 @@ def plan_init_from_band(payload: InitFromBandIn, user: dict = Depends(get_curren
         settings = store.list_rows(
             "price_band",
             "fiscal_year=%s AND bu_code=%s AND brand=%s AND category_id=%s",
-            (payload.fiscalYear, payload.buCode, payload.brand, cid), "subsub_id", 5000,
+            (payload.fiscalYear, payload.buCode, payload.brand, cid), "subsub_id, band_seq", 5000,
         )
+        # 若当前品牌下无设定，回退到「全部品牌(brand='')」下维护的价格带
+        if not settings and (payload.brand or "").strip():
+            settings = store.list_rows(
+                "price_band",
+                "fiscal_year=%s AND bu_code=%s AND brand=%s AND category_id=%s",
+                (payload.fiscalYear, payload.buCode, "", cid), "subsub_id, band_seq", 5000,
+            )
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=400, detail=f"读取类别价格带设定失败：{exc}")
     if not settings:
@@ -374,11 +381,16 @@ def plan_init_from_band(payload: InitFromBandIn, user: dict = Depends(get_curren
                 "message": "该品类下暂无类别价格带设定，请先在「类别价格带设定」中维护"}
 
     created = 0
+    skipped = 0
     for s in settings:
         sub_en = str(s.get("subsub_name_en") or "").strip()
         sub_cn = str(s.get("subsub_name") or "").strip()
         band = str(s.get("band") or "").strip()
-        match_name = sub_en or sub_cn
+        avg_price = _fnum(s.get("avg_price"))
+        # 仅带出「已设定价格带且已设定均价」的小类；无设定（band 为空或均价<=0）不带过来
+        if not band or avg_price <= 0:
+            skipped += 1
+            continue
         try:
             exist = store.find_one(
                 "plan",
@@ -401,7 +413,7 @@ def plan_init_from_band(payload: InitFromBandIn, user: dict = Depends(get_curren
                 "group_name": s.get("group_name") or "", "group_name_en": s.get("group_name_en") or "",
                 "subgroup_name": s.get("subgroup_name") or "", "subgroup_name_en": s.get("subgroup_name_en") or "",
                 "subsub_name": sub_cn, "subsub_name_en": sub_en,
-                "band": band, "avg_price": _fnum(s.get("avg_price")),
+                "band": band, "avg_price": avg_price,
                 "spu_qty": 0, "skc_qty": 0, "sku_qty": 0,
                 "source": "auto", "sort_no": s.get("sort_no") or 0, "creator": operator,
             })
@@ -409,7 +421,7 @@ def plan_init_from_band(payload: InitFromBandIn, user: dict = Depends(get_curren
         except Exception:  # noqa: BLE001 唯一键冲突等个别行失败不影响整体
             continue
     store.audit("plan", "init-from-band", operator, new_value=f"{payload.fiscalYear}/{payload.buCode}/{payload.brand}/{cid}")
-    return {"ok": True, "created": created, "total": len(settings), "match": match_name}
+    return {"ok": True, "created": created, "skipped": skipped, "total": len(settings)}
 
 
 # ---------------------------------------------------------------------------

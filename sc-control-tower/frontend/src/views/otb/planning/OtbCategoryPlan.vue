@@ -34,7 +34,7 @@
     <div class="confirm-bar">
       <div class="confirm-title">{{ t('otbPlan.categoryRule.confirmTitle') }}</div>
       <div class="confirm-quarters">
-        <div v-for="q in QKEYS" :key="q" class="q-card">
+        <div v-for="q in QKEYS" :key="q" class="q-card" :class="{ act: activeQ === q }">
           <div class="q-head">Q{{ q }}</div>
           <div class="q-line">
             <span class="tag-k">{{ t('otbPlan.categoryRule.newStatus') }}</span>
@@ -50,7 +50,7 @@
       </div>
     </div>
 
-    <!-- 表格 -->
+    <!-- 表格（原型分组表头版式） -->
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
@@ -58,6 +58,10 @@
           <span class="muted">{{ t('otbPlan.categoryRule.importTip') }}</span>
         </div>
         <div class="table-toolbar-right">
+          <div class="q-switch">
+            <span class="q-switch-k">{{ t('otbPlan.categoryRule.viewQuarter') }}</span>
+            <button v-for="q in QKEYS" :key="q" :class="{ act: activeQ === q }" @click="activeQ = q">Q{{ q }}</button>
+          </div>
           <el-button size="small" type="primary" :loading="importing" :disabled="!categoryId" @click="doImport">
             <el-icon><Download /></el-icon> {{ t('otbPlan.categoryRule.btnImport') }}
           </el-button>
@@ -67,37 +71,86 @@
         </div>
       </div>
 
-      <div class="table-flex">
-        <el-table :data="rows" v-loading="loading" border size="small" height="100%">
-          <el-table-column type="index" :label="t('otbPlan.categoryRule.colSeq')" width="56" align="center" />
-          <el-table-column prop="category_name" :label="t('otbPlan.categoryRule.colCategory')" width="120" show-overflow-tooltip>
-            <template #default="{ row }">
-              <span>{{ row.category_name || row.category_name_en }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="group_name" :label="t('otbPlan.categoryRule.colGroup')" width="130" show-overflow-tooltip />
-          <el-table-column prop="subgroup_name" :label="t('otbPlan.categoryRule.colSubgroup')" width="130" show-overflow-tooltip />
-          <el-table-column prop="subsub_name" :label="t('otbPlan.categoryRule.colSubsub')" width="150" show-overflow-tooltip />
-          <el-table-column :label="t('otbPlan.categoryRule.colStrategy')" width="120" align="center">
-            <template #default="{ row }">
-              <el-select v-model="row.strategy" size="small" clearable :placeholder="t('otbPlan.common.all')">
-                <el-option :label="t('otbPlan.categoryRule.strategyKey')" value="key" />
-                <el-option :label="t('otbPlan.categoryRule.strategyNormal')" value="normal" />
-                <el-option :label="t('otbPlan.categoryRule.strategyOther')" value="other" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('otbPlan.categoryRule.colAvg')" width="120" align="right">
-            <template #default="{ row }">
-              <el-input-number v-model="row.avg_price" :controls="false" :precision="2" size="small" style="width: 100%" />
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('otbPlan.categoryRule.colBand')" width="140" align="center">
-            <template #default="{ row }">
-              <el-input v-model="row.band" size="small" />
-            </template>
-          </el-table-column>
-        </el-table>
+      <div class="table-flex cr-flex">
+        <table class="cr-grid">
+          <colgroup>
+            <col style="width:120px" /><col style="width:120px" /><col style="width:120px" /><col style="width:150px" />
+            <col style="width:110px" /><col style="width:110px" /><col style="width:110px" />
+            <col style="width:120px" /><col style="width:90px" /><col style="width:120px" /><col style="width:110px" />
+            <col style="width:90px" />
+            <col style="width:100px" /><col style="width:120px" />
+            <col v-for="n in 9" :key="`m${n}`" style="width: 72px" />
+            <col style="width:110px" /><col style="width:110px" /><col style="width:110px" />
+            <col style="width:200px" />
+          </colgroup>
+          <thead>
+            <tr class="grp">
+              <th colspan="4">{{ t('otbPlan.mms.grpStructure') }}</th>
+              <th colspan="3">{{ t('otbPlan.mms.grpStrategyPrice') }}</th>
+              <th colspan="4">{{ t('otbPlan.mms.grpBuyShare') }}</th>
+              <th colspan="1">{{ t('otbPlan.mms.grpDepth') }}</th>
+              <th colspan="2">{{ t('otbPlan.mms.grpNewAlloc') }}</th>
+              <th colspan="3">{{ t('otbPlan.mms.grpMonthCoef') }}</th>
+              <th colspan="3">{{ t('otbPlan.mms.grpMonthAmt') }}</th>
+              <th colspan="3">{{ t('otbPlan.mms.grpNewQty') }}</th>
+              <th colspan="3">{{ t('otbPlan.mms.grpFullPlan') }}</th>
+              <th colspan="1">{{ t('otbPlan.mms.grpDevReq') }}</th>
+            </tr>
+            <tr class="colh">
+              <th>{{ t('otbPlan.categoryRule.colCategory') }}</th>
+              <th>{{ t('otbPlan.categoryRule.colGroup') }}</th>
+              <th>{{ t('otbPlan.categoryRule.colSubgroup') }}</th>
+              <th>{{ t('otbPlan.categoryRule.colSubsub') }}</th>
+              <th>{{ t('otbPlan.categoryRule.colStrategy') }}</th>
+              <th>Planned Price</th>
+              <th>{{ t('otbPlan.categoryRule.colBand') }}</th>
+              <th>26YTD Sales Mix%</th><th>OTB Mix</th><th>{{ t('otbPlan.mms.colPurchaseAmount') }}</th><th>Planned Buy Qty</th>
+              <th>Depth SKU</th>
+              <th>{{ t('otbPlan.mms.colRatioAmount') }}</th><th>{{ t('otbPlan.mms.colAllocTotal') }}</th>
+              <th v-for="m in MONTHS" :key="`c-${m}`">{{ m }}</th>
+              <th v-for="m in MONTHS" :key="`a-${m}`">{{ m }}</th>
+              <th v-for="m in MONTHS" :key="`q-${m}`">{{ m }}</th>
+              <th>Full Plan SPU</th><th>Full Plan SKC</th><th>Full Plan SKU</th>
+              <th>{{ t('otbPlan.mms.colDevReq') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- TTL 汇总行（按当前查看季度取采购分解总额） -->
+            <tr v-if="rows.length" class="ttl-row">
+              <td class="lbl">TTL</td>
+              <td></td><td></td><td></td>
+              <td></td><td></td><td></td>
+              <td></td>
+              <td class="num">100.00%</td>
+              <td class="num otb-total">{{ fmt(ttl.tc, 0) }}</td>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td class="num">{{ fmt(ttl.alloc, 0) }}</td>
+              <td class="num">33.3</td><td class="num">33.3</td><td class="num">33.3</td>
+              <td></td><td></td><td></td>
+              <td></td><td></td><td></td>
+              <td></td><td></td><td></td>
+              <td></td>
+            </tr>
+            <tr v-for="(r, i) in rows" :key="r.id || i">
+              <td class="lbl">{{ r.category_name || r.category_name_en }}</td>
+              <td>{{ r.group_name }}</td>
+              <td>{{ r.subgroup_name }}</td>
+              <td>{{ r.subsub_name }}</td>
+              <td class="yin">
+                <el-select v-model="r.strategy" size="small" clearable>
+                  <el-option :label="t('otbPlan.categoryRule.strategyKey')" value="key" />
+                  <el-option :label="t('otbPlan.categoryRule.strategyNormal')" value="normal" />
+                  <el-option :label="t('otbPlan.categoryRule.strategyOther')" value="other" />
+                </el-select>
+              </td>
+              <td class="yin"><el-input-number v-model="r.avg_price" :controls="false" :precision="2" size="small" /></td>
+              <td class="yin"><el-input v-model="r.band" size="small" /></td>
+              <td v-for="n in 20" :key="`d${n}`" class="derived"></td>
+            </tr>
+          </tbody>
+        </table>
         <div v-if="!loading && !rows.length" class="empty-hint">
           {{ ready ? t('otbPlan.categoryRule.emptyHint') : t('otbPlan.categoryRule.notReady') }}
         </div>
@@ -117,6 +170,7 @@ import { FISCAL_YEARS, fmt } from './shared'
 
 const { t } = useI18n()
 const QKEYS = [1, 2, 3, 4]
+const MONTHS = ['JAN', 'FEB', 'MAR']
 
 const fiscalYear = ref(FISCAL_YEARS[0])
 const buCode = ref('')
@@ -132,10 +186,20 @@ const restricted = ref(false)
 const loading = ref(false)
 const importing = ref(false)
 const saving = ref(false)
+const activeQ = ref(1)
 
 const conf = {
-  q: (q: number) => quarters.value?.[`q${q}`] || { new_status: 'draft', old_status: 'draft', new_amount: 0, old_amount: 0 },
+  q: (q: number) => quarters.value?.[`q${q}`] || { new_status: 'draft', old_status: 'draft', new_amount: 0, old_amount: 0, tc_amount: 0 },
 }
+
+// TTL 汇总行：采买金额取「采购分解 表C 总目标」，分配总金额 = 新品 + 老品
+const ttl = computed(() => {
+  const q = conf.q(activeQ.value)
+  return {
+    tc: Number(q.tc_amount || 0),
+    alloc: Number(q.new_amount || 0) + Number(q.old_amount || 0),
+  }
+})
 
 function statusType(s: string) {
   return s === 'confirmed' ? 'success' : 'info'
@@ -274,8 +338,43 @@ onMounted(async () => {
 .q-line .amt { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .table-flex { position: relative; }
+.table-flex.cr-flex { overflow: auto; }
+
+/* 季度切换 */
+.q-switch { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
+.q-switch-k { font-size: 12px; color: var(--el-text-color-secondary); margin-right: 2px; }
+.q-switch button {
+  border: 1px solid var(--el-border-color); background: var(--el-bg-color);
+  border-radius: 4px; padding: 2px 9px; font-size: 12px; cursor: pointer;
+  color: var(--el-text-color-regular); line-height: 18px;
+}
+.q-switch button.act { background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff; }
+
+.cr-grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
+.cr-grid th {
+  position: sticky; top: 0; z-index: 2;
+  background: #12365c; color: #fff;
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 6px 8px; text-align: center; white-space: nowrap; font-weight: 600;
+}
+.cr-grid thead tr.grp th { background: #0f2b46; top: 0; }
+.cr-grid thead tr.colh th { top: 31px; }
+.cr-grid td {
+  border-bottom: 1px solid #eef1f5; border-right: 1px solid #f1f3f6;
+  padding: 4px 6px; white-space: nowrap; color: var(--el-text-color-regular);
+}
+.cr-grid td.lbl { font-weight: 600; position: sticky; left: 0; background: var(--el-bg-color); z-index: 1; }
+.cr-grid .yin { background: #fff8d6; }
+.cr-grid .yin .el-select, .cr-grid .yin .el-input-number { width: 100%; }
+.cr-grid .derived { background: #fbfcfd; }
+.cr-grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cr-grid .otb-total { color: #c0392b; font-weight: 700; }
+/* TTL 汇总行 */
+.cr-grid tr.ttl-row td { background: #eef4fb; font-weight: 700; color: #1f2d3d; }
+.cr-grid tr.ttl-row td.lbl { background: #dde8f6; position: sticky; left: 0; z-index: 1; }
 .empty-hint {
-  position: absolute; inset: 0;
+  position: absolute; left: 0; right: 0; bottom: 0; top: 64px;
   display: flex; align-items: center; justify-content: center;
   color: var(--el-text-color-secondary); font-size: 13px;
   pointer-events: none;
