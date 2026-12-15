@@ -21,15 +21,18 @@ _LABELS: Dict[str, str] = {
     "gdid": "商品编码", "gdcode": "商品编码", "gdname": "商品名称", "gdlname": "商品英文名",
     "gdaname": "阿文名称", "gdename": "商品别名", "gdselname": "销售名称", "gdbarcode": "商品条码",
     "catid": "类别编码", "scatid": "小类编码", "ncatid": "中类编码", "tcatid": "大类编码",
-    "zcatid": "子类编码", "producingarea": "产地", "gdkind": "商品种类",
-    "gdtypepro": "商品属性", "gdstkmode": "库存模式", "svrtypeid": "服务类型",
+    "zcatid": "子类编码", "producingarea": "产地", "gdkind": "商品类型",
+    "gdtypepro": "类型属性", "gdstkmode": "库存管理维度", "svrtypeid": "服务类型",
     "isweight": "是否称重", "weighttype": "称重类型", "shuisui": "税损率",
-    "timesflag": "次数标志", "gdstatus": "商品状态", "minzk": "最低折扣",
+    "timesflag": "季节标志", "gdstatus": "商品状态", "minzk": "最低折扣",
     "artno": "货号", "manufacturerid": "厂商编码", "goodsgrade": "商品等级",
-    "pricelevel": "价格级别", "appliessex": "适用性别", "appliesage": "适用年龄",
+    "pricelevel": "价格等级", "appliessex": "适用性别", "appliesage": "适用年龄",
     "greenlabel": "子品牌", "platinumflag": "铂金标志", "goodsspec": "商品规格",
-    "unitname": "单位", "advicecost": "建议成本", "adviceprice": "建议售价",
-    "advicecprice": "建议成本价", "qadaysunit": "保质期单位", "qadays": "保质期",
+    "unitname": "单位", "advicecost": "建议进价", "adviceprice": "建议售价",
+    "advicecprice": "建议会员价", "qadaysunit": "保质期单位", "qadays": "保质期",
+    "rmbretailprice": "人民币吊牌价", "retailprice": "吊牌价", "retailcurrency": "吊牌价对应币种",
+    "purchaseprice": "采购价", "advicenetcost": "建议不含税进价",
+    "productioncycle": "生产周期", "transitcycle": "运输周期",
     "ycomp": "成分",
     "highlight1": "款色号", "highlight2": "款色名称",
     "highlight3": "上市日期", "highlight4": "款号", "highlight5": "扩展5",
@@ -40,7 +43,7 @@ c.register_labels(_LABELS)
 c.HIDE_FIELDS_BY_ENTITY[ENTITY] = {
     "id", "entid", "dbsplitcode",
     # 度量 / 技术字段
-    "isweight", "weighttype", "shuisui", "timesflag",
+    "isweight", "weighttype", "shuisui",
     "artno", "manufacturerid",
     "gdweights", "shelfspecl", "shelfspecw", "shelfspech", "handinflag",
     # 类别编码（已由 品类/大类/中类/小类 四个名称列取代）
@@ -49,14 +52,13 @@ c.HIDE_FIELDS_BY_ENTITY[ENTITY] = {
     "gdcode",
     # 服务类型 / 可删除标志 / 类别角色
     "svrtypeid", "deletable", "categoryrole",
-    # 箱规、位置、净成本、零售价、箱重尺寸
+    # 箱规、位置、箱重尺寸
     "boxl", "boxw", "boxh", "manacls", "locid",
-    "advicenetcost", "rmbretailprice",
     "boxnetweight", "boxgrossweight",
     "boxwidth", "boxheight", "boxlength",
     # certificate ~ productweight 整段
-    "certificate", "firstinbounddate", "material", "purchaseprice",
-    "productioncycle", "transitcycle", "minorderqty", "midpackbarcode",
+    "certificate", "firstinbounddate", "material",
+    "minorderqty", "midpackbarcode",
     "shipcartonno", "purchaseday", "skuvolume", "grossweight",
     "grossnetweight", "cartonqty", "cartonsize", "productnetsize",
     "productnetweight", "productsize", "productweight",
@@ -230,6 +232,33 @@ def goods_lookups() -> Dict[str, Dict[str, str]]:
             out["producingarea"] = m
     except Exception:
         pass
+
+    # 商品字典类字段（glsdb.lookupitem）：编码 -> 名称（同 code 保留第一条）
+    _lookup_fields = {
+        "gdkind": "SKINDID",          # 商品类型
+        "gdtypepro": "GOODSTYPEPRO",  # 类型属性
+        "gdstkmode": "UIGDSTKMODE6",  # 库存管理维度
+        "timesflag": "UITIMESFLAG0",  # 季节标志
+        "pricelevel": "GOODSLEVEL",   # 价格等级
+        "goodsgrade": "GOODSGRADE",   # 商品等级
+    }
+    for field, lookupid in _lookup_fields.items():
+        try:
+            rows = db.fetch_all(
+                "SELECT fieldvalue AS c, lookup AS n FROM glsdb.lookupitem "
+                "WHERE lookupid = %s AND locale = 'en-US' AND dbsplitcode = %s "
+                "ORDER BY fieldvalue",
+                (lookupid, c.DB_SPLIT_CODE),
+            )
+            m = {}
+            for r in rows:
+                code = str(r.get("c") or "").strip()
+                if code and code not in m:
+                    m[code] = str(r.get("n") or code).strip() or code
+            if m:
+                out[field] = m
+        except Exception:
+            pass
 
     # 子品牌：glsdb.lookupitem BRANDCHILD（fieldvalue -> lookup），同一 code 保留第一条
     try:
