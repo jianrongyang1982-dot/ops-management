@@ -69,6 +69,10 @@ TAIL_FIELDS = ["creator", "createtime", "modifier", "modifytime"]
 # 字段前置重排：列出的字段按此顺序排到最前，其余保持数据库原顺序
 FIELD_ORDER_BY_ENTITY: Dict[str, List[str]] = {}
 
+# 字段插入到锚点字段之前（按实体）：{实体: {锚点字段: [字段1, 字段2, ...]}}
+# 用于把指定字段聚拢到某锚点列的正前方，顺序按列表给定。
+INSERT_BEFORE_BY_ENTITY: Dict[str, Dict[str, List[str]]] = {}
+
 # 字段中文名（仅用于展示；未在表中的字段自动忽略，不影响动态列）
 # 各实体模块在自身文件内追加自己的字段名，见各模块的 _LABELS。
 FIELD_LABELS: Dict[str, str] = {}
@@ -133,6 +137,26 @@ def _order_columns(entity: str, cols: List[Dict[str, Any]]) -> List[Dict[str, An
         front = [c for name in prefer_lower for c in head if c["field"].lower() == name]
         rest = [c for c in head if c["field"].lower() not in prefer_lower]
         head = front + rest
+
+    # 指定字段插入到锚点字段之前（保持给定顺序）
+    insert_rules = INSERT_BEFORE_BY_ENTITY.get(entity)
+    if insert_rules:
+        for anchor, fields in insert_rules.items():
+            anchor_l = str(anchor).lower()
+            if not any(c["field"].lower() == anchor_l for c in head):
+                continue
+            wanted = [str(f).lower() for f in (fields or [])]
+            order_map = {w: i for i, w in enumerate(wanted)}
+            moving = [c for c in head if c["field"].lower() in order_map]
+            if not moving:
+                continue
+            moving.sort(key=lambda c: order_map.get(c["field"].lower(), len(wanted)))
+            moving_ids = {id(c) for c in moving}
+            remaining = [c for c in head if id(c) not in moving_ids]
+            idx = next((i for i, c in enumerate(remaining) if c["field"].lower() == anchor_l), None)
+            if idx is None:
+                continue
+            head = remaining[:idx] + moving + remaining[idx:]
 
     # 末尾固定四列（缺失补空虚拟列）
     tail: List[Dict[str, Any]] = []

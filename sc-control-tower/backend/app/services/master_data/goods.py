@@ -30,7 +30,7 @@ _LABELS: Dict[str, str] = {
     "greenlabel": "子品牌", "platinumflag": "铂金标志", "goodsspec": "商品规格",
     "unitname": "单位", "advicecost": "建议进价", "adviceprice": "建议售价",
     "advicecprice": "建议会员价", "qadaysunit": "保质期单位", "qadays": "保质期",
-    "rmbretailprice": "人民币吊牌价", "retailprice": "吊牌价", "retailcurrency": "吊牌价对应币种",
+    "rmbretailprice": "CN人民币吊牌价", "retailprice": "吊牌价", "retailcurrency": "吊牌价对应币种",
     "purchaseprice": "采购价", "advicenetcost": "建议不含税进价",
     "productioncycle": "生产周期", "transitcycle": "运输周期",
     "ycomp": "成分",
@@ -68,6 +68,8 @@ c.HIDE_FIELDS_BY_ENTITY[ENTITY] = {
     "ediblemethods", "standards", "licenseno", "ucodeflag", "indate",
     "plutagtype", "accgdid", "orderspec",
     "islogicode", "isfresh", "majorid", "buyer",
+    # 成分 / 最低最高储存温度（按需求移除）
+    "ycomp", "lowtemp", "hightemp",
 }
 
 # 虚拟列：查询时动态填充（品类/大类/中类/小类），插在商品条码之后
@@ -88,6 +90,15 @@ c.DATE_ONLY_FIELDS_BY_ENTITY[ENTITY] = {"highlight3"}
 c.FIELD_ORDER_BY_ENTITY[ENTITY] = [
     "gdid", "gdname", "gdaname", "gdlname", "gdename", "gdselname", "gdbarcode",
 ]
+
+# 价格与周期类字段：统一移到「款色号(highlight1)」之前，按此顺序
+c.INSERT_BEFORE_BY_ENTITY[ENTITY] = {
+    "highlight1": [
+        "retailprice", "retailcurrency", "rmbretailprice",
+        "advicecost", "adviceprice", "advicecprice",
+        "purchaseprice", "productioncycle", "transitcycle",
+    ],
+}
 
 # 额外的模糊搜索参数 -> 真实字段（子品牌/款号/款色号）
 c.LIKE_PARAM_FIELDS_BY_ENTITY[ENTITY] = {
