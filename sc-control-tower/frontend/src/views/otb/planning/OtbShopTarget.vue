@@ -66,7 +66,7 @@
             </el-form-item>
           </el-form>
           <div class="search-card-actions">
-            <el-button type="primary" :loading="loading" @click="loadData"><el-icon><Search /></el-icon> {{ t('otbPlan.common.search') }}</el-button>
+            <el-button v-action="'query'" type="primary" :loading="loading" @click="loadData"><el-icon><Search /></el-icon> {{ t('otbPlan.common.search') }}</el-button>
             <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('otbPlan.common.reset') }}</el-button>
             <el-button @click="loadData"><el-icon><Refresh /></el-icon> {{ t('otbPlan.common.refresh') }}</el-button>
           </div>
@@ -75,10 +75,10 @@
         <div class="table-card">
         <div class="table-toolbar">
           <div class="table-toolbar-left">
-            <el-button type="primary" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.shopTarget.importUntaxed') }}</el-button>
-            <el-button @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
-            <el-button type="success" :loading="acting" @click="confirmAll"><el-icon><Select /></el-icon> {{ t('otbPlan.common.confirm') }}</el-button>
-            <el-button type="warning" :loading="acting" @click="toCountry"><el-icon><Promotion /></el-icon> {{ t('otbPlan.shopTarget.genCountry') }}</el-button>
+            <el-button v-action="'import_untaxed'" type="primary" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.shopTarget.importUntaxed') }}</el-button>
+            <el-button v-action="'export'" @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
+            <el-button v-action="'confirm'" type="success" :loading="acting" @click="confirmAll"><el-icon><Select /></el-icon> {{ t('otbPlan.common.confirm') }}</el-button>
+            <el-button v-action="'gen_country'" type="warning" :loading="acting" @click="toCountry"><el-icon><Promotion /></el-icon> {{ t('otbPlan.shopTarget.genCountry') }}</el-button>
             <el-tag v-if="selectedKey" closable size="small" effect="plain" @close="selectAll">{{ selectedPath }}</el-tag>
           </div>
           <div class="table-toolbar-right">
@@ -150,7 +150,7 @@
       </el-upload>
       <template #footer>
         <el-button @click="importVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="importing" @click="submitImport">{{ t('otbPlan.common.startImport') }}</el-button>
+        <el-button v-action="'start_import'" type="primary" :loading="importing" @click="submitImport">{{ t('otbPlan.common.startImport') }}</el-button>
       </template>
     </el-dialog>
   </div>

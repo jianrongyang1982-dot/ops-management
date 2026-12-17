@@ -64,7 +64,7 @@
             </el-form-item>
           </el-form>
           <div class="search-card-actions">
-            <el-button type="primary" :loading="loading" @click="onSearch">
+            <el-button v-action="'query'" type="primary" :loading="loading" @click="onSearch">
               <el-icon><Search /></el-icon> {{ t('common.search') }}
             </el-button>
             <el-button @click="resetSearch"><el-icon><Refresh /></el-icon> {{ t('common.reset') }}</el-button>
@@ -154,7 +154,7 @@
               </el-table-column>
               <el-table-column :label="t('personnel.action')" width="120" align="center" fixed="right">
                 <template #default="{ row }">
-                  <el-button
+                  <el-button v-action="'reset_pwd'"
                     link type="primary" :loading="resetting === row.usercode"
                     :disabled="!row.usercode" @click="resetPwd(row)"
                   >

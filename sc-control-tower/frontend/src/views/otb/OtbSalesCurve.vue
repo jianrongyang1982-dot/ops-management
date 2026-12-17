@@ -5,7 +5,7 @@
         <el-select v-model="fiscalYear" style="width:140px" @change="loadData">
           <el-option label="FY2027" value="FY2027" />
         </el-select>
-        <el-button type="primary" :loading="saving" :disabled="!globalDirty" @click="saveGlobal">
+        <el-button v-action="'save'" type="primary" :loading="saving" :disabled="!globalDirty" @click="saveGlobal">
           <el-icon><Check /></el-icon> {{ t('otb.curve.saveGlobal') }}
         </el-button>
         <el-button @click="resetGlobal"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
@@ -61,7 +61,7 @@
           <el-option :label="t('otb.curve.filterOwn')" value="own" />
           <el-option :label="t('otb.curve.filterInherit')" value="inherit" />
         </el-select>
-        <el-button type="primary" :loading="savingBrand" :disabled="!brandDirty" @click="saveBrands">
+        <el-button v-action="'save'" type="primary" :loading="savingBrand" :disabled="!brandDirty" @click="saveBrands">
           <el-icon><Check /></el-icon> {{ t('otb.curve.saveBrand') }}
         </el-button>
         <span style="margin-left:auto;color:#909399;font-size:13px">

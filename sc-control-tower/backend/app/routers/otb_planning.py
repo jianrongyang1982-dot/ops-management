@@ -297,7 +297,7 @@ def _set_cell(key: str, row_id: int, field: str, value: Any, operator: str) -> D
         "owner": {"usercode", "accountname", "postcode", "postname", "categoryid", "category_name", "category_name_en", "is_primary", "status"},
         "plan": {"category_id", "category_name", "category_name_en", "group_name", "group_name_en",
                  "subgroup_name", "subgroup_name_en", "subsub_name", "subsub_name_en", "band", "avg_price",
-                 "spu_qty", "skc_qty", "sku_qty", "brand", "sort_no", "status"},
+                 "spu_qty", "skc_qty", "sku_qty", "brand", "season", "sort_no", "status"},
         "country_target": {f"m{i}" for i in range(1, 13)} | {"exrate", "tax_rate", "src_currency"},
         "shop_target": {f"m{i}" for i in range(1, 13)} | {"exrate", "tax_rate", "src_currency"},
         "sales_split_line": {f"q{q}_share" for q in range(1, 5)},
@@ -966,6 +966,69 @@ def fiscal_update(row_id: int, payload: RowIn, user: dict = Depends(get_current_
     return {"ok": True}
 
 
+# ---------------------------------------------------------------------------
+# 品牌季节设定（品牌 × 财年 × 季节标注 + 起止日期）
+# 季节标注值业务自定义（Q1/S1/S2…），取数按 start_date/end_date 区间。
+# ---------------------------------------------------------------------------
+@router.get("/brand-season/brands")
+def brand_season_brands(user: dict = Depends(get_current_user)):
+    """品牌主数据（编码 + 名称），供季节设定下拉选择。"""
+    items = []
+    for r in store.brand_master():
+        code = str(r.get("brandid") or "").strip()
+        if not code:
+            continue
+        items.append({"brand_code": code, "brand_name": str(r.get("brandname") or "").strip()})
+    return {"items": items}
+
+
+@router.get("/brand-season/list")
+def brand_season_list(fiscalYear: str = "", brandCode: str = "", user: dict = Depends(get_current_user)):
+    # 建表脚本未执行时优雅降级（返回空并标记 ready=False，不抛 1146/1054）
+    try:
+        ready = store.column_exists("brand_season", "id")
+    except Exception:  # noqa: BLE001
+        ready = False
+    if not ready:
+        return {"items": [], "ready": False}
+    where, params = "1=1", []
+    if fiscalYear:
+        where += " AND fiscal_year=%s"
+        params.append(fiscalYear)
+    if brandCode:
+        where += " AND brand_code=%s"
+        params.append(brandCode)
+    return {"items": store.list_rows("brand_season", where, tuple(params), "fiscal_year DESC, brand_code, sort_no, season_code")}
+
+
+@router.post("/brand-season")
+def brand_season_create(payload: RowIn, user: dict = Depends(get_current_user)):
+    data = dict(payload.data)
+    data.setdefault("creator", _user(user))
+    data.setdefault("modifier", _user(user))
+    data = {k: v for k, v in data.items() if v is not None}
+    row_id = store.insert_row("brand_season", data)
+    store.audit("brand_season", "create", _user(user), row_id, new_value=data.get("season_year", ""))
+    return {"ok": True, "id": row_id}
+
+
+@router.put("/brand-season/{row_id}")
+def brand_season_update(row_id: int, payload: RowIn, user: dict = Depends(get_current_user)):
+    data = dict(payload.data)
+    data["modifier"] = _user(user)
+    data["modifytime"] = datetime.now()
+    store.update_row("brand_season", row_id, data)
+    store.audit("brand_season", "update", _user(user), row_id)
+    return {"ok": True}
+
+
+@router.delete("/brand-season/{row_id}")
+def brand_season_delete(row_id: int, user: dict = Depends(get_current_user)):
+    store.delete_row("brand_season", row_id)
+    store.audit("brand_season", "delete", _user(user), row_id)
+    return {"ok": True}
+
+
 @router.get("/owner/users")
 def owner_users(keyword: str = "", user: dict = Depends(get_current_user)):
     return {"items": store.account_options(keyword)}
@@ -1056,7 +1119,7 @@ def plan_auto_generate(payload: ActionIn, user: dict = Depends(get_current_user)
 
 
 @router.get("/plan/list")
-def plan_list(fiscalYear: str = "FY2027", buCode: str = "", brand: str = "", user: dict = Depends(get_current_user)):
+def plan_list(fiscalYear: str = "FY2027", buCode: str = "", brand: str = "", season: str = "", user: dict = Depends(get_current_user)):
     where, params = "fiscal_year=%s", [fiscalYear]
     if buCode:
         where += " AND bu_code=%s"
@@ -1065,6 +1128,10 @@ def plan_list(fiscalYear: str = "FY2027", buCode: str = "", brand: str = "", use
     if brand and store.column_exists("plan", "brand"):
         where += " AND brand=%s"
         params.append(brand)
+    # 按引入季节过滤（列未升级时跳过，避免 1054）
+    if season and store.column_exists("plan", "season"):
+        where += " AND season=%s"
+        params.append(season)
     return {"items": store.list_rows("plan", where, tuple(params), "sort_no, category_id, band")}
 
 
@@ -1074,6 +1141,11 @@ def plan_create(payload: RowIn, user: dict = Depends(get_current_user)):
     data.setdefault("source", "manual")
     data.setdefault("creator", _user(user))
     data.setdefault("modifier", _user(user))
+    # 未执行加列脚本前 season 列不存在，剔除以免 1054
+    if not store.column_exists("plan", "season"):
+        data.pop("season", None)
+    if not store.column_exists("plan", "subsub_id"):
+        data.pop("subsub_id", None)
     row_id = store.insert_row("plan", data)
     store.audit("plan", "create", _user(user), row_id)
     return {"ok": True, "id": row_id}
@@ -1085,6 +1157,10 @@ def plan_update(row_id: int, payload: RowIn, user: dict = Depends(get_current_us
     data["source"] = "manual"
     data["modifier"] = _user(user)
     data["modifytime"] = datetime.now()
+    if not store.column_exists("plan", "season"):
+        data.pop("season", None)
+    if not store.column_exists("plan", "subsub_id"):
+        data.pop("subsub_id", None)
     store.update_row("plan", row_id, data)
     store.audit("plan", "update", _user(user), row_id)
     return {"ok": True}
@@ -1659,6 +1735,319 @@ def sales_split_export(fiscalYear: str = "FY2027", buCode: str = "", user: dict 
 
 
 # ---------------------------------------------------------------------------
+# 菜单 8 · 销售分解（季节模型：任意 N 季，按日期区间实际月拆；旧 q1~q4 列双写保留兼容）
+# ---------------------------------------------------------------------------
+_SEASON_DEFAULT = [("Q1", [1, 2, 3]), ("Q2", [4, 5, 6]), ("Q3", [7, 8, 9]), ("Q4", [10, 11, 12])]
+
+
+def _season_split_ready() -> bool:
+    try:
+        return store.column_exists("sales_split_season", "id") and store.column_exists("sales_split_line_season", "id")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _bu_seasons(fiscal_year: str, bu_code: str) -> List[Dict[str, Any]]:
+    """某 BU 的季节列表：取该 BU 关联品牌的「品牌季节设定」，按覆盖首月/起始日排序，去重。
+    无任何设定时回退默认 Q1–Q4。"""
+    names = set(store.bu_brand_names(bu_code)) if bu_code else set()
+    seasons: List[Dict[str, Any]] = []
+    seen: set = set()
+    rows: List[Dict[str, Any]] = []
+    try:
+        if store.column_exists("brand_season", "id"):
+            rows = store.list_rows("brand_season", "fiscal_year=%s", (fiscal_year,), "sort_no, season_code")
+    except Exception:  # noqa: BLE001
+        rows = []
+    for r in rows:
+        nm = str(r.get("brand_name") or "").strip()
+        if names and nm not in names:
+            continue
+        code = str(r.get("season_code") or "").strip()
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        seasons.append({
+            "season_code": code,
+            "season_year": str(r.get("season_year") or "").strip(),
+            "start_date": (str(r.get("start_date"))[:10] if r.get("start_date") else None),
+            "end_date": (str(r.get("end_date"))[:10] if r.get("end_date") else None),
+            "months": engine.season_months(r.get("start_date"), r.get("end_date")),
+        })
+    seasons.sort(key=lambda x: (x["months"][0] if x["months"] else 99, x["start_date"] or ""))
+    for i, s in enumerate(seasons):
+        s["seq"] = i
+    if not seasons:
+        for i, (code, ms) in enumerate(_SEASON_DEFAULT):
+            seasons.append({"season_code": code, "season_year": "", "start_date": None,
+                            "end_date": None, "months": ms, "seq": i})
+    return seasons
+
+
+def _monthly_totals(fiscal_year: str) -> List[float]:
+    targets = store.list_rows("total_target", "fiscal_year=%s", (fiscal_year,))
+    monthly = [0.0] * 12
+    for r in targets:
+        for i in range(1, 13):
+            monthly[i - 1] += engine.num(r.get(f"m{i}_aed") or r.get(f"m{i}") or 0)
+    return monthly
+
+
+def _season_month_totals(monthly: List[float], months: List[int]) -> float:
+    return sum(engine.num(monthly[m - 1]) for m in months if 1 <= m <= 12)
+
+
+@router.get("/sales-split/season/lines")
+def sales_split_season_lines(fiscalYear: str = "FY2027", buCode: str = "", user: dict = Depends(get_current_user)):
+    if not _season_split_ready():
+        return {"ready": False, "seasons": [], "items": [], "shareSum": {}, "seasonTotals": {}, "allConfirmed": False}
+    seasons = _bu_seasons(fiscalYear, buCode)
+    master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (fiscalYear, buCode))
+    if not master:
+        return {"ready": True, "seasons": [{**s, "status": "draft"} for s in seasons], "items": [],
+                "shareSum": {s["season_code"]: 0 for s in seasons},
+                "seasonTotals": {s["season_code"]: 0 for s in seasons}, "allConfirmed": False}
+    split_id = int(master["id"])
+    srows = {r["season_code"]: r for r in store.list_rows("sales_split_season", "split_id=%s", (split_id,))}
+    out_seasons = [{**s, "status": (srows.get(s["season_code"]) or {}).get("status", "draft")} for s in seasons]
+    lines = store.list_rows("sales_split_line", "split_id=%s", (split_id,), "sort_no, category_id")
+    lines = _apply_relationship_order(lines, buCode)
+    lns = store.list_rows("sales_split_line_season", "split_id=%s", (split_id,))
+    by_line: Dict[int, Dict[str, Any]] = {}
+    for x in lns:
+        by_line.setdefault(int(x["line_id"]), {})[x["season_code"]] = x
+    share_sum = {s["season_code"]: 0.0 for s in seasons}
+    season_totals = {s["season_code"]: 0.0 for s in seasons}
+    items: List[Dict[str, Any]] = []
+    for ln in lines:
+        lid = int(ln["id"])
+        seas: Dict[str, Any] = {}
+        for s in seasons:
+            code = s["season_code"]
+            d = by_line.get(lid, {}).get(code) or {}
+            try:
+                months = json.loads(d["months_json"]) if d.get("months_json") else []
+            except Exception:  # noqa: BLE001
+                months = []
+            share = engine.num(d.get("share"))
+            amount = engine.num(d.get("amount"))
+            seas[code] = {"share": share, "amount": amount, "months": months}
+            share_sum[code] = engine.r2(share_sum[code] + share)
+            season_totals[code] = engine.r3(season_totals[code] + amount)
+        items.append({**ln, "seasons": seas})
+    all_confirm = bool(out_seasons) and all(s["status"] == "confirmed" for s in out_seasons)
+    return {"ready": True, "seasons": out_seasons, "items": items,
+            "shareSum": share_sum, "seasonTotals": season_totals, "allConfirmed": all_confirm}
+
+
+@router.post("/sales-split/season/init")
+def sales_split_season_init(payload: ActionIn, user: dict = Depends(get_current_user)):
+    if not _season_split_ready():
+        raise HTTPException(status_code=400, detail="季节分解表未创建：请先执行 deploy/sql/bidb_otb_season_split.sql")
+    if not payload.buCode:
+        raise HTTPException(status_code=400, detail="请选择 BU")
+    seasons = _bu_seasons(payload.fiscalYear, payload.buCode)
+    monthly = _monthly_totals(payload.fiscalYear)
+    cats = store.brand_categories(payload.buCode or None)
+    rows = engine.init_sales_split_season_lines(cats, monthly, seasons, [1.0] * len(cats))
+    master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if master:
+        split_id = int(master["id"])
+        store.update_row("sales_split", split_id, {"modifier": _user(user)})
+    else:
+        split_id = store.insert_row("sales_split", {"fiscal_year": payload.fiscalYear, "bu_code": payload.buCode,
+                                                    "status": "draft", "creator": _user(user)})
+
+    # 增量保护：已确认的季整季冻结（不删、不改其明细），只重建「未确认/草稿/新增」季。
+    existing_seasons = {r["season_code"]: r for r in store.list_rows("sales_split_season", "split_id=%s", (split_id,))}
+    confirmed = {code for code, r in existing_seasons.items() if str(r.get("status")) == "confirmed"}
+    for s in seasons:
+        code = s["season_code"]
+        if code in confirmed:
+            continue
+        meta = {
+            "season_year": s.get("season_year") or "", "seq": s.get("seq", 0),
+            "start_date": s.get("start_date"), "end_date": s.get("end_date"),
+            "months": ",".join(str(m) for m in s.get("months") or []), "modifier": _user(user),
+        }
+        ex = existing_seasons.get(code)
+        if ex:
+            store.update_row("sales_split_season", int(ex["id"]), meta)
+        else:
+            store.insert_row("sales_split_season", {"split_id": split_id, "season_code": code,
+                "status": "draft", "creator": _user(user), **meta})
+
+    existing_lines = {str(l.get("category_id")): l for l in store.list_rows("sales_split_line", "split_id=%s", (split_id,))}
+
+    def _sales_legacy(line_id: int) -> Dict[str, Any]:
+        lns = store.list_rows("sales_split_line_season", "split_id=%s AND line_id=%s", (split_id, line_id))
+        by = {x["season_code"]: x for x in lns}
+        upd: Dict[str, Any] = {}
+        annual = 0.0
+        for i, s in enumerate(seasons[:4]):
+            d = by.get(s["season_code"]) or {}
+            upd[f"q{i + 1}_share"] = engine.r2(engine.num(d.get("share")))
+            upd[f"q{i + 1}"] = engine.r1(engine.num(d.get("amount")))
+            try:
+                mv = json.loads(d["months_json"]) if d.get("months_json") else []
+            except Exception:  # noqa: BLE001
+                mv = []
+            for j in range(3):
+                upd[f"q{i + 1}m{j + 1}"] = engine.num(mv[j]) if j < len(mv) else 0
+        for s in seasons:
+            d = by.get(s["season_code"]) or {}
+            annual += engine.num(d.get("amount"))
+        upd["annual_target"] = engine.r1(annual)
+        return upd
+
+    for row in rows:
+        cid = str(row.get("category_id") or "")
+        sv_map = row.get("seasons") or {}
+        ex = existing_lines.get(cid)
+        if ex:
+            lid = int(ex["id"])
+            store.update_row("sales_split_line", lid, {k: row[k] for k in
+                             ("category_name", "category_name_en", "sort_no") if k in row})
+        else:
+            line_ins = {k: row[k] for k in ("category_id", "category_name", "category_name_en", "sort_no") if k in row}
+            line_ins["split_id"] = split_id
+            lid = store.insert_row("sales_split_line", line_ins)
+        for s in seasons:
+            code = s["season_code"]
+            if code in confirmed:
+                continue
+            sv = sv_map.get(code) or {}
+            data = {"share": sv.get("share", 0), "amount": sv.get("amount", 0),
+                    "months_json": json.dumps(sv.get("months") or [])}
+            ex_ln = store.find_one("sales_split_line_season",
+                                   "split_id=%s AND line_id=%s AND season_code=%s", (split_id, lid, code))
+            if ex_ln:
+                store.update_row("sales_split_line_season", int(ex_ln["id"]), data)
+            else:
+                store.insert_row("sales_split_line_season",
+                                 {"split_id": split_id, "line_id": lid, "season_code": code, **data})
+        store.update_row("sales_split_line", lid, _sales_legacy(lid))
+
+    # 主表状态：全部季节均已确认才置 confirmed，否则 draft（不再无条件重置）
+    refreshed = {r["season_code"]: str(r.get("status")) for r in store.list_rows("sales_split_season", "split_id=%s", (split_id,))}
+    all_codes = [s["season_code"] for s in seasons]
+    master_status = "confirmed" if (all_codes and all(refreshed.get(c) == "confirmed" for c in all_codes)) else "draft"
+    store.update_row("sales_split", split_id, {"status": master_status})
+    store.audit("sales_split", "season-init", _user(user), split_id,
+                new_value=f"{len(rows)}x{len(seasons)} protected={sorted(confirmed)}")
+    return {"ok": True, "splitId": split_id, "lines": len(rows), "seasons": len(seasons),
+            "protected": sorted(confirmed)}
+
+
+@router.post("/sales-split/season/cell")
+def sales_split_season_cell(payload: ActionIn, user: dict = Depends(get_current_user)):
+    """编辑某品类某季的销售占比，重算金额与月值（含旧列双写）。"""
+    line_id = int(payload.extra.get("lineId") or 0)
+    code = str(payload.extra.get("seasonCode") or "")
+    share = engine.num(payload.extra.get("share"))
+    if not line_id or not code:
+        raise HTTPException(status_code=400, detail="参数错误")
+    master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if not master:
+        raise HTTPException(status_code=400, detail="请先生成销售分解")
+    split_id = int(master["id"])
+    seasons = _bu_seasons(payload.fiscalYear, payload.buCode)
+    season = next((s for s in seasons if s["season_code"] == code), None)
+    if not season:
+        raise HTTPException(status_code=400, detail=f"{code} 季节未配置")
+    sm = store.find_one("sales_split_season", "split_id=%s AND season_code=%s", (split_id, code))
+    if sm and str(sm.get("status")) == "confirmed":
+        raise HTTPException(status_code=400, detail=f"{code} 已确认，不可修改占比")
+    if not sm:
+        # 历史数据在季节表建表前生成、尚未初始化季节明细：首次编辑时自动补建该季主记录（草稿）
+        store.insert_row("sales_split_season", {
+            "split_id": split_id, "season_code": code, "season_year": season.get("season_year") or "",
+            "seq": season.get("seq", 0), "start_date": season.get("start_date"), "end_date": season.get("end_date"),
+            "months": ",".join(str(m) for m in season.get("months") or []), "status": "draft", "creator": _user(user),
+        })
+        # 旧 q{i}_status 可能仍残留 confirmed，但季节明细实际不存在；编辑即视为重开该季，同步回 draft 保持口径一致
+        _idx0 = next((i for i, s in enumerate(seasons) if s["season_code"] == code), -1)
+        if 0 <= _idx0 < 4 and _qstatus_ready():
+            store.update_row("sales_split", split_id,
+                             {f"q{_idx0 + 1}_status": "draft", "status": "draft", "modifier": _user(user)})
+    monthly = _monthly_totals(payload.fiscalYear)
+    season_total = _season_month_totals(monthly, season["months"])
+    amount = engine.r1(season_total * share / 100.0)
+    mvals = engine.spread_n(amount, [engine.num(monthly[m - 1]) for m in season["months"]])
+    ex = store.find_one("sales_split_line_season", "line_id=%s AND season_code=%s", (line_id, code))
+    if ex:
+        store.update_row("sales_split_line_season", int(ex["id"]),
+                         {"share": engine.r2(share), "amount": amount, "months_json": json.dumps(mvals)})
+    else:
+        store.insert_row("sales_split_line_season", {"split_id": split_id, "line_id": line_id, "season_code": code,
+                                                     "share": engine.r2(share), "amount": amount,
+                                                     "months_json": json.dumps(mvals)})
+    # 旧列双写：season 在该 BU 季节序列中的位置 i -> q(i+1)
+    idx = next((i for i, s in enumerate(seasons) if s["season_code"] == code), -1)
+    if 0 <= idx < 4:
+        upd: Dict[str, Any] = {f"q{idx + 1}_share": engine.r2(share), f"q{idx + 1}": amount}
+        for j in range(3):
+            upd[f"q{idx + 1}m{j + 1}"] = mvals[j] if j < len(mvals) else 0
+        store.update_row("sales_split_line", line_id, upd)
+    store.audit("sales_split", "season-cell", _user(user), split_id, cell_key=f"{line_id}:{code}", new_value=share)
+    return {"ok": True, "amount": amount, "months": mvals}
+
+
+@router.post("/sales-split/season/confirm")
+def sales_split_season_confirm(payload: ActionIn, user: dict = Depends(get_current_user)):
+    code = str(payload.extra.get("seasonCode") or "")
+    if not code:
+        raise HTTPException(status_code=400, detail="季节参数错误")
+    if not _season_split_ready():
+        raise HTTPException(status_code=400, detail="季节分解表未创建：请先执行 deploy/sql/bidb_otb_season_split.sql")
+    master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if not master:
+        raise HTTPException(status_code=400, detail="请先生成销售分解")
+    split_id = int(master["id"])
+    lns = store.list_rows("sales_split_line_season", "split_id=%s AND season_code=%s", (split_id, code))
+    total = engine.r2(sum(engine.num(x.get("share")) for x in lns))
+    if abs(total - 100) > 0.1:
+        raise HTTPException(status_code=400, detail=f"{code} 品类销售占比合计 {total}%，应为 100% 才能确认")
+    sm = store.find_one("sales_split_season", "split_id=%s AND season_code=%s", (split_id, code))
+    if sm:
+        store.update_row("sales_split_season", int(sm["id"]), {"status": "confirmed", "modifier": _user(user)})
+    # 旧列状态双写
+    seasons = _bu_seasons(payload.fiscalYear, payload.buCode)
+    idx = next((i for i, s in enumerate(seasons) if s["season_code"] == code), -1)
+    if 0 <= idx < 4 and _qstatus_ready():
+        store.update_row("sales_split", split_id, {f"q{idx + 1}_status": "confirmed", "modifier": _user(user)})
+    # 整年状态仅在「BU 全部季节均已确认」时置 confirmed（避免历史空季节表下只确认 Q1 就误判全年已确认）
+    refreshed = {r["season_code"]: str(r.get("status")) for r in store.list_rows("sales_split_season", "split_id=%s", (split_id,))}
+    all_codes = [s["season_code"] for s in seasons]
+    if all_codes and all(refreshed.get(c) == "confirmed" for c in all_codes):
+        store.update_row("sales_split", split_id, {"status": "confirmed"})
+    store.audit("sales_split", "season-confirm", _user(user), split_id, new_value=code)
+    return {"ok": True, "seasonCode": code}
+
+
+@router.post("/sales-split/season/unconfirm")
+def sales_split_season_unconfirm(payload: ActionIn, user: dict = Depends(get_current_user)):
+    code = str(payload.extra.get("seasonCode") or "")
+    if not code:
+        raise HTTPException(status_code=400, detail="季节参数错误")
+    master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if not master:
+        raise HTTPException(status_code=400, detail="销售分解不存在")
+    split_id = int(master["id"])
+    sm = store.find_one("sales_split_season", "split_id=%s AND season_code=%s", (split_id, code))
+    if sm:
+        store.update_row("sales_split_season", int(sm["id"]), {"status": "draft", "modifier": _user(user)})
+    seasons = _bu_seasons(payload.fiscalYear, payload.buCode)
+    idx = next((i for i, s in enumerate(seasons) if s["season_code"] == code), -1)
+    upd: Dict[str, Any] = {"status": "draft", "modifier": _user(user)}
+    if 0 <= idx < 4 and _qstatus_ready():
+        upd[f"q{idx + 1}_status"] = "draft"
+    store.update_row("sales_split", split_id, upd)
+    store.audit("sales_split", "season-unconfirm", _user(user), split_id, new_value=code)
+    return {"ok": True, "seasonCode": code}
+
+
+# ---------------------------------------------------------------------------
 # 菜单 9 · 采购分解
 # ---------------------------------------------------------------------------
 @router.get("/purchase-split/table-a")
@@ -1903,6 +2292,421 @@ def purchase_split_export(fiscalYear: str = "FY2027", buCode: str = "", table: s
     master = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (fiscalYear, buCode))
     rows = store.list_rows("purchase_split_line", "split_id=%s AND table_code=%s", (master["id"], table)) if master else []
     return _export_xlsx(rows, f"OTB_purchase_split_{table}")
+
+
+# ---------------------------------------------------------------------------
+# 菜单 9b · 采购分解（季节模型：任意 N 季动态列；旧 q1~q4 列与状态双写保留兼容）
+# ---------------------------------------------------------------------------
+def _purchase_season_ready() -> bool:
+    try:
+        return (store.column_exists("purchase_split_season", "id")
+                and store.column_exists("purchase_split_line_season", "id"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _sales_season_rows(fiscal_year: str, bu_code: str) -> List[Dict[str, Any]]:
+    """取销售分解的季节行（含 seasons 映射：{code:{share,amount,months}}），供采购 init/重算使用。"""
+    master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (fiscal_year, bu_code))
+    if not master:
+        return []
+    split_id = int(master["id"])
+    lines = store.list_rows("sales_split_line", "split_id=%s", (split_id,), "sort_no, category_id")
+    lines = _apply_relationship_order(lines, bu_code)
+    lns = store.list_rows("sales_split_line_season", "split_id=%s", (split_id,))
+    by_line: Dict[int, Dict[str, Any]] = {}
+    for x in lns:
+        by_line.setdefault(int(x["line_id"]), {})[x["season_code"]] = x
+    out: List[Dict[str, Any]] = []
+    for ln in lines:
+        lid = int(ln["id"])
+        seas: Dict[str, Any] = {}
+        for code, d in (by_line.get(lid) or {}).items():
+            try:
+                months = json.loads(d["months_json"]) if d.get("months_json") else []
+            except Exception:  # noqa: BLE001
+                months = []
+            seas[code] = {"share": engine.num(d.get("share")), "amount": engine.num(d.get("amount")), "months": months}
+        out.append({**ln, "seasons": seas})
+    return out
+
+
+def _purchase_sales_amount(amount_map: Dict[str, Dict[str, Any]], category_id: str, code: str):
+    d = (amount_map.get(category_id) or {}).get(code) or {}
+    return engine.num(d.get("amount")), list(d.get("months") or [])
+
+
+def _sync_purchase_season_aggregate(split_id: int) -> None:
+    """按新/老品分项确认状态聚合每季状态；全部季节确认后主表 status=confirmed。"""
+    rows = store.list_rows("purchase_split_season", "split_id=%s", (split_id,))
+    for r in rows:
+        both = str(r.get("new_status")) == "confirmed" and str(r.get("old_status")) == "confirmed"
+        want = "confirmed" if both else "draft"
+        if str(r.get("status")) != want:
+            store.update_row("purchase_split_season", int(r["id"]), {"status": want})
+    refreshed = store.list_rows("purchase_split_season", "split_id=%s", (split_id,))
+    if refreshed and all(str(x.get("status")) == "confirmed" for x in refreshed):
+        store.update_row("purchase_split", split_id, {"status": "confirmed"})
+    else:
+        store.update_row("purchase_split", split_id, {"status": "draft"})
+
+
+def _write_purchase_season_cell(split_id: int, line_row: Dict[str, Any], tcode: str, code: str,
+                                ratio_val: Any, total_val: Any, months_val: List[Any],
+                                seasons: List[Dict[str, Any]]) -> None:
+    """写入某行某表某季的比例/总值/月值/差异，并重算该行年度合计与旧 q1~q4 列（双写）。"""
+    line_id = int(line_row["id"])
+    diff_val = engine.r1(engine.num(total_val) - sum(engine.num(x) for x in months_val))
+    ex = store.find_one("purchase_split_line_season",
+                        "line_id=%s AND table_code=%s AND season_code=%s", (line_id, tcode, code))
+    payload = {"ratio": engine.r2(ratio_val), "total": engine.r1(total_val),
+               "months_json": json.dumps(months_val), "diff": diff_val}
+    if ex:
+        store.update_row("purchase_split_line_season", int(ex["id"]), payload)
+    else:
+        store.insert_row("purchase_split_line_season",
+                         {"split_id": split_id, "line_id": line_id, "table_code": tcode, "season_code": code, **payload})
+    amap = {x["season_code"]: x for x in store.list_rows(
+        "purchase_split_line_season", "line_id=%s AND table_code=%s", (line_id, tcode))}
+    idx = next((i for i, s in enumerate(seasons) if s["season_code"] == code), -1)
+    upd: Dict[str, Any] = {}
+    if 0 <= idx < 4:
+        upd[f"ratio_q{idx + 1}"] = engine.r2(ratio_val)
+        upd[f"q{idx + 1}_total"] = engine.r1(total_val)
+        upd[f"q{idx + 1}_diff"] = diff_val
+        for j in range(3):
+            upd[f"q{idx + 1}m{j + 1}"] = months_val[j] if j < len(months_val) else 0
+    annual = 0.0
+    dt = 0.0
+    for s in seasons:
+        d = amap.get(s["season_code"]) or {}
+        annual += engine.num(d.get("total"))
+        dt += engine.num(d.get("diff"))
+    upd["annual_target"] = engine.r1(annual)
+    upd["total_diff"] = engine.r1(dt)
+    store.update_row("purchase_split_line", line_id, upd)
+
+
+@router.get("/purchase-split/season/all")
+def purchase_split_season_all(fiscalYear: str = "FY2027", buCode: str = "", user: dict = Depends(get_current_user)):
+    """采购分解季节视图：一次性返回 A/B/C 三表 + 季节清单（含逐季新/老品确认状态）+ 销售季节门禁。"""
+    if not _purchase_season_ready():
+        return {"ready": False, "seasons": [], "tables": {"a": [], "b": [], "c": []},
+                "salesSeasonStatus": {}, "salesSeasonTotals": {}, "status": "none"}
+    seasons = _bu_seasons(fiscalYear, buCode)
+    monthly = _monthly_totals(fiscalYear)
+    sales_season_totals = {s["season_code"]: engine.r3(_season_month_totals(monthly, s["months"])) for s in seasons}
+    sales_season_status: Dict[str, str] = {s["season_code"]: "draft" for s in seasons}
+    sales_master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (fiscalYear, buCode))
+    if sales_master and store.column_exists("sales_split_season", "id"):
+        for r in store.list_rows("sales_split_season", "split_id=%s", (int(sales_master["id"]),)):
+            if r.get("season_code") in sales_season_status:
+                sales_season_status[r["season_code"]] = str(r.get("status") or "draft")
+    pmaster = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (fiscalYear, buCode))
+    if not pmaster:
+        return {"ready": True,
+                "seasons": [{**s, "status": "draft", "new_status": "draft", "old_status": "draft"} for s in seasons],
+                "tables": {"a": [], "b": [], "c": []},
+                "salesSeasonStatus": sales_season_status, "salesSeasonTotals": sales_season_totals, "status": "none"}
+    split_id = int(pmaster["id"])
+    srows = {r["season_code"]: r for r in store.list_rows("purchase_split_season", "split_id=%s", (split_id,))}
+    out_seasons = [{
+        **s,
+        "status": (srows.get(s["season_code"]) or {}).get("status", "draft"),
+        "new_status": (srows.get(s["season_code"]) or {}).get("new_status", "draft"),
+        "old_status": (srows.get(s["season_code"]) or {}).get("old_status", "draft"),
+    } for s in seasons]
+    lines_all = store.list_rows("purchase_split_line", "split_id=%s", (split_id,), "sort_no, category_id")
+    lns = store.list_rows("purchase_split_line_season", "split_id=%s", (split_id,))
+    by_key: Dict[Any, Dict[str, Any]] = {}
+    for x in lns:
+        by_key.setdefault((int(x["line_id"]), str(x["table_code"])), {})[x["season_code"]] = x
+    tables: Dict[str, List[Dict[str, Any]]] = {}
+    for tcode in ("A", "B", "C"):
+        tlines = [l for l in lines_all if str(l.get("table_code")) == tcode]
+        tlines = _apply_relationship_order(tlines, buCode)
+        out: List[Dict[str, Any]] = []
+        for ln in tlines:
+            lid = int(ln["id"])
+            seas: Dict[str, Any] = {}
+            for s in seasons:
+                code = s["season_code"]
+                d = (by_key.get((lid, tcode)) or {}).get(code) or {}
+                try:
+                    months = json.loads(d["months_json"]) if d.get("months_json") else []
+                except Exception:  # noqa: BLE001
+                    months = []
+                seas[code] = {"ratio": engine.num(d.get("ratio")), "total": engine.num(d.get("total")),
+                              "months": months, "diff": engine.num(d.get("diff"))}
+            out.append({**ln, "seasons": seas})
+        tables[tcode.lower()] = out
+    return {"ready": True, "seasons": out_seasons, "tables": tables,
+            "salesSeasonStatus": sales_season_status, "salesSeasonTotals": sales_season_totals,
+            "status": pmaster.get("status") or "draft"}
+
+
+@router.post("/purchase-split/season/init")
+def purchase_split_season_init(payload: ActionIn, user: dict = Depends(get_current_user)):
+    if not _purchase_season_ready():
+        raise HTTPException(status_code=400, detail="季节分解表未创建：请先执行 deploy/sql/bidb_otb_season_split.sql")
+    if not payload.buCode:
+        raise HTTPException(status_code=400, detail="请选择 BU")
+    sales_master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if not sales_master:
+        raise HTTPException(status_code=400, detail="请先生成销售分解")
+    sales_rows = _sales_season_rows(payload.fiscalYear, payload.buCode)
+    seasons = _bu_seasons(payload.fiscalYear, payload.buCode)
+    ratios = [engine.num(x) for x in (payload.extra.get("ratios") or [])] or None
+    if not ratios:
+        default_map = store.category_default_ratios(payload.fiscalYear, payload.buCode)
+        ratios = [engine.num(default_map.get(str(l.get("category_id") or "").strip(), 30.0)) for l in sales_rows]
+    st_pct, dc_pct = _effective_purchase_param(payload.fiscalYear, payload.buCode)
+    tables = engine.init_purchase_split_season_lines(sales_rows, seasons, ratios, st_pct, dc_pct)
+    pmaster = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if pmaster:
+        split_id = int(pmaster["id"])
+        store.update_row("purchase_split", split_id,
+                         {"sales_split_id": sales_master["id"], "modifier": _user(user)})
+    else:
+        split_id = store.insert_row("purchase_split", {
+            "fiscal_year": payload.fiscalYear, "bu_code": payload.buCode,
+            "sales_split_id": sales_master["id"], "status": "draft", "creator": _user(user),
+        })
+
+    # 增量保护：新品+老品都已确认的季整季冻结（不删、不改其明细），只重建未确认/草稿/新增季。
+    existing_seasons = {r["season_code"]: r for r in store.list_rows("purchase_split_season", "split_id=%s", (split_id,))}
+    confirmed = {code for code, r in existing_seasons.items()
+                 if str(r.get("new_status")) == "confirmed" and str(r.get("old_status")) == "confirmed"}
+    for s in seasons:
+        code = s["season_code"]
+        if code in confirmed:
+            continue
+        ex = existing_seasons.get(code)
+        if ex:
+            store.update_row("purchase_split_season", int(ex["id"]), {"seq": s.get("seq", 0), "modifier": _user(user)})
+        else:
+            store.insert_row("purchase_split_season", {
+                "split_id": split_id, "season_code": code, "seq": s.get("seq", 0),
+                "status": "draft", "new_status": "draft", "old_status": "draft", "creator": _user(user),
+            })
+
+    existing_lines = {(str(l.get("table_code")), str(l.get("category_id"))): l
+                      for l in store.list_rows("purchase_split_line", "split_id=%s", (split_id,))}
+
+    def _purchase_legacy(tcode: str, line_id: int) -> Dict[str, Any]:
+        lns = store.list_rows("purchase_split_line_season",
+                              "split_id=%s AND line_id=%s AND table_code=%s", (split_id, line_id, tcode))
+        by = {x["season_code"]: x for x in lns}
+        upd: Dict[str, Any] = {}
+        annual = 0.0
+        diff_total = 0.0
+        for i, s in enumerate(seasons[:4]):
+            d = by.get(s["season_code"]) or {}
+            upd[f"ratio_q{i + 1}"] = engine.r2(engine.num(d.get("ratio")))
+            upd[f"q{i + 1}_total"] = engine.r1(engine.num(d.get("total")))
+            upd[f"q{i + 1}_diff"] = engine.r1(engine.num(d.get("diff")))
+            try:
+                mv = json.loads(d["months_json"]) if d.get("months_json") else []
+            except Exception:  # noqa: BLE001
+                mv = []
+            for j in range(3):
+                upd[f"q{i + 1}m{j + 1}"] = engine.num(mv[j]) if j < len(mv) else 0
+        for s in seasons:
+            d = by.get(s["season_code"]) or {}
+            annual += engine.num(d.get("total"))
+            diff_total += engine.num(d.get("diff"))
+        upd["annual_target"] = engine.r1(annual)
+        upd["total_diff"] = engine.r1(diff_total)
+        return upd
+
+    for tcode in ("A", "B", "C"):
+        for row in tables[tcode]:
+            cid = str(row.get("category_id") or "")
+            smap = row.get("seasons") or {}
+            ex = existing_lines.get((tcode, cid))
+            if ex:
+                lid = int(ex["id"])
+                store.update_row("purchase_split_line", lid, {k: row[k] for k in
+                                 ("category_name", "sort_no") if k in row})
+            else:
+                ins: Dict[str, Any] = {k: row[k] for k in ("category_id", "category_name", "sort_no") if k in row}
+                ins["split_id"] = split_id
+                ins["table_code"] = tcode
+                lid = store.insert_row("purchase_split_line", ins)
+            for s in seasons:
+                code = s["season_code"]
+                if code in confirmed:
+                    continue
+                sv = smap.get(code) or {}
+                data = {"ratio": sv.get("ratio", 0), "total": sv.get("total", 0),
+                        "months_json": json.dumps(sv.get("months") or []), "diff": sv.get("diff", 0)}
+                ex_ln = store.find_one(
+                    "purchase_split_line_season",
+                    "split_id=%s AND line_id=%s AND table_code=%s AND season_code=%s",
+                    (split_id, lid, tcode, code))
+                if ex_ln:
+                    store.update_row("purchase_split_line_season", int(ex_ln["id"]), data)
+                else:
+                    store.insert_row("purchase_split_line_season",
+                                     {"split_id": split_id, "line_id": lid, "table_code": tcode,
+                                      "season_code": code, **data})
+            store.update_row("purchase_split_line", lid, _purchase_legacy(tcode, lid))
+
+    # 按新/老品确认状态聚合每季状态并更新主表（全部季节确认才 confirmed，否则 draft）
+    _sync_purchase_season_aggregate(split_id)
+    store.audit("purchase_split", "season-init", _user(user), split_id,
+                new_value=f"{len(seasons)}x{len(tables['A'])} protected={sorted(confirmed)}")
+    return {"ok": True, "splitId": split_id, "seasons": len(seasons), "rows": len(tables["A"]),
+            "protected": sorted(confirmed)}
+
+
+@router.post("/purchase-split/season/cell")
+def purchase_split_season_cell(payload: ActionIn, user: dict = Depends(get_current_user)):
+    """编辑表 A 某品类某季的新品比例，联动重算 A/B/C 三表的采购总值、月值与差异。"""
+    line_id = int(payload.extra.get("lineId") or 0)
+    code = str(payload.extra.get("seasonCode") or "")
+    ratio = engine.num(payload.extra.get("ratio"))
+    if not line_id or not code:
+        raise HTTPException(status_code=400, detail="参数错误")
+    if ratio < 0 or ratio > 100:
+        raise HTTPException(status_code=400, detail="新品比例需在 0–100% 之间")
+    pmaster = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if not pmaster:
+        raise HTTPException(status_code=400, detail="请先生成采购分解")
+    split_id = int(pmaster["id"])
+    sm = store.find_one("purchase_split_season", "split_id=%s AND season_code=%s", (split_id, code))
+    if not sm:
+        raise HTTPException(status_code=400, detail=f"{code} 季节分解不存在")
+    if str(sm.get("new_status")) == "confirmed":
+        raise HTTPException(status_code=400, detail=f"{code} 新品已确认，不可修改比例")
+    line_a = store.find_one("purchase_split_line", "id=%s", (line_id,))
+    if not line_a:
+        raise HTTPException(status_code=400, detail="采购行不存在")
+    category_id = str(line_a.get("category_id") or "").strip()
+    seasons = _bu_seasons(payload.fiscalYear, payload.buCode)
+    # 该品类该季销售金额（来自销售季节明细）
+    amount, months = 0.0, []
+    sales_master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if sales_master:
+        sline = store.find_one("sales_split_line", "split_id=%s AND category_id=%s",
+                               (int(sales_master["id"]), category_id))
+        if sline:
+            sle = store.find_one("sales_split_line_season", "line_id=%s AND season_code=%s", (int(sline["id"]), code))
+            if sle:
+                amount = engine.num(sle.get("amount"))
+                try:
+                    months = json.loads(sle["months_json"]) if sle.get("months_json") else []
+                except Exception:  # noqa: BLE001
+                    months = []
+    st_pct, dc_pct = _effective_purchase_param(payload.fiscalYear, payload.buCode)
+    a_total = engine.purchase_value(amount, ratio, st_pct, dc_pct)
+    b_total = engine.old_purchase_value(amount, 100.0 - ratio)
+    a_months = engine.spread_n(a_total, months)
+    b_months = engine.spread_n(b_total, months)
+    c_total = engine.r1(a_total + b_total)
+    c_months = [engine.r1(engine.num(a_months[j]) + engine.num(b_months[j])) for j in range(len(a_months))]
+    # A 行（本次编辑）
+    _write_purchase_season_cell(split_id, line_a, "A", code, ratio, a_total, a_months, seasons)
+    # B / C 行（同品类）
+    line_b = store.find_one("purchase_split_line", "split_id=%s AND table_code='B' AND category_id=%s", (split_id, category_id))
+    if line_b:
+        _write_purchase_season_cell(split_id, line_b, "B", code, 100.0 - ratio, b_total, b_months, seasons)
+    line_c = store.find_one("purchase_split_line", "split_id=%s AND table_code='C' AND category_id=%s", (split_id, category_id))
+    if line_c:
+        _write_purchase_season_cell(split_id, line_c, "C", code, ratio, c_total, c_months, seasons)
+    store.audit("purchase_split", "season-cell", _user(user), split_id, cell_key=f"{category_id}:{code}", new_value=ratio)
+    return {"ok": True, "totalA": a_total, "totalB": b_total, "totalC": c_total}
+
+
+@router.post("/purchase-split/season/confirm-part")
+def purchase_split_season_confirm_part(payload: ActionIn, user: dict = Depends(get_current_user)):
+    """季节采购分解·新老品分项确认（part=new 表A / part=old 表B）；同季两者均确认后聚合该季 confirmed。"""
+    code = str(payload.extra.get("seasonCode") or "")
+    part = str(payload.extra.get("part") or "").lower()
+    if not code or part not in ("new", "old"):
+        raise HTTPException(status_code=400, detail="参数错误")
+    if not _purchase_season_ready():
+        raise HTTPException(status_code=400, detail="季节分解表未创建：请先执行 deploy/sql/bidb_otb_season_split.sql")
+    pmaster = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if not pmaster:
+        raise HTTPException(status_code=400, detail="请先生成采购分解")
+    split_id = int(pmaster["id"])
+    # 销售季节须已确认
+    sales_master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    sales_status = "draft"
+    if sales_master and store.column_exists("sales_split_season", "id"):
+        ss = store.find_one("sales_split_season", "split_id=%s AND season_code=%s", (int(sales_master["id"]), code))
+        sales_status = str((ss or {}).get("status") or "draft")
+    if sales_status != "confirmed":
+        raise HTTPException(status_code=400, detail=f"销售分解 {code} 尚未确认，不能确认该季采购")
+    if part == "new":
+        rows = store.list_rows("purchase_split_line_season", "split_id=%s AND table_code='A' AND season_code=%s", (split_id, code))
+        for r in rows:
+            v = engine.num(r.get("ratio"))
+            if v < 0 or v > 100:
+                raise HTTPException(status_code=400, detail=f"新品比例 {v}% 超出 0–100% 范围")
+        store.update_row("purchase_split_season", int(store.find_one(
+            "purchase_split_season", "split_id=%s AND season_code=%s", (split_id, code))["id"]),
+            {"new_status": "confirmed", "modifier": _user(user)})
+    else:
+        sm = store.find_one("purchase_split_season", "split_id=%s AND season_code=%s", (split_id, code))
+        store.update_row("purchase_split_season", int(sm["id"]), {"old_status": "confirmed", "modifier": _user(user)})
+    _sync_purchase_season_aggregate(split_id)
+    store.audit("purchase_split", "season-confirm-part", _user(user), split_id, new_value=f"{code}-{part}")
+    return {"ok": True, "seasonCode": code, "part": part}
+
+
+@router.post("/purchase-split/season/unconfirm-part")
+def purchase_split_season_unconfirm_part(payload: ActionIn, user: dict = Depends(get_current_user)):
+    code = str(payload.extra.get("seasonCode") or "")
+    part = str(payload.extra.get("part") or "").lower()
+    if not code or part not in ("new", "old"):
+        raise HTTPException(status_code=400, detail="参数错误")
+    if not _purchase_season_ready():
+        raise HTTPException(status_code=400, detail="季节分解表未创建：请先执行 deploy/sql/bidb_otb_season_split.sql")
+    pmaster = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    if not pmaster:
+        raise HTTPException(status_code=400, detail="采购分解不存在")
+    split_id = int(pmaster["id"])
+    sm = store.find_one("purchase_split_season", "split_id=%s AND season_code=%s", (split_id, code))
+    if not sm:
+        raise HTTPException(status_code=400, detail=f"{code} 季节分解不存在")
+    col = "new_status" if part == "new" else "old_status"
+    store.update_row("purchase_split_season", int(sm["id"]), {col: "draft", "modifier": _user(user)})
+    _sync_purchase_season_aggregate(split_id)
+    store.audit("purchase_split", "season-unconfirm-part", _user(user), split_id, new_value=f"{code}-{part}")
+    return {"ok": True, "seasonCode": code, "part": part}
+
+
+@router.post("/purchase-split/season/allocate")
+def purchase_split_season_allocate(payload: ActionIn, user: dict = Depends(get_current_user)):
+    """季节化「分配」：进入品类规划门禁 —— 销售季节已确认 + 采购该季新/老品均确认。"""
+    code = str(payload.extra.get("seasonCode") or "")
+    category = str(payload.extra.get("categoryid") or payload.extra.get("category") or "")
+    if not code or not category:
+        raise HTTPException(status_code=400, detail="参数错误")
+    sales_master = store.find_one("sales_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+    sales_status = "draft"
+    if sales_master and store.column_exists("sales_split_season", "id"):
+        ss = store.find_one("sales_split_season", "split_id=%s AND season_code=%s", (int(sales_master["id"]), code))
+        sales_status = str((ss or {}).get("status") or "draft")
+    if sales_status != "confirmed":
+        raise HTTPException(status_code=400, detail=f"销售分解 {code} 尚未确认，不能进入品类分解")
+    if _purchase_season_ready():
+        pmaster = store.find_one("purchase_split", "fiscal_year=%s AND bu_code=%s", (payload.fiscalYear, payload.buCode))
+        sm = store.find_one("purchase_split_season", "split_id=%s AND season_code=%s",
+                            (int(pmaster["id"]) if pmaster else 0, code))
+        if not sm or str(sm.get("new_status")) != "confirmed" or str(sm.get("old_status")) != "confirmed":
+            raise HTTPException(status_code=400, detail=f"采购分解 {code} 需「新品」「老品」均已确认，才能进入品类分解")
+    allowed = store.list_rows("owner", "fiscal_year=%s AND bu_code=%s AND usercode=%s",
+                              (payload.fiscalYear, payload.buCode, _user(user)))
+    if category not in [r["categoryid"] for r in allowed]:
+        raise HTTPException(status_code=403, detail="无权分配该品类")
+    all_seasons = _bu_seasons(payload.fiscalYear, payload.buCode)
+    season = next((s for s in all_seasons if s["season_code"] == code), None)
+    months = season["months"] if season else []
+    store.audit("purchase_split", "season-allocate", _user(user), new_value=f"{category} {code}")
+    return {"ok": True, "category": category, "seasonCode": code, "months": months}
 
 
 # ---------------------------------------------------------------------------

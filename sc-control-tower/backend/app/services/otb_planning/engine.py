@@ -252,3 +252,154 @@ def parse_position_name(rows: List[Dict[str, Any]]) -> str:
         if row.get("postname"):
             return str(row["postname"])
     return ""
+
+
+# ===========================================================================
+# 季节模型（任意 N 季 · 按日期区间覆盖的实际月份拆月）
+# ===========================================================================
+def _to_date(v: Any):
+    """把 'YYYY-MM-DD' / date / datetime 统一转成 date，失败返回 None。"""
+    import datetime as _dt
+    if not v:
+        return None
+    if isinstance(v, _dt.datetime):
+        return v.date()
+    if isinstance(v, _dt.date):
+        return v
+    try:
+        return _dt.date.fromisoformat(str(v)[:10])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def season_months(start_date: Any, end_date: Any) -> List[int]:
+    """季节覆盖的月份序号（1-12，含首尾）。
+
+    - 有起止日期：取 start 月 ~ end 月；若 end 为某月 1 号且跨月，则不含该月（视为‘到上月末’）。
+    - 缺日期：回退为 1/2/3 三个月（兼容）。
+    """
+    s = _to_date(start_date)
+    e = _to_date(end_date)
+    if not s or not e:
+        return [1, 2, 3]
+    sm, em = s.month, e.month
+    if e.day == 1 and em > sm:
+        em -= 1
+    if em < sm:
+        em = sm
+    return list(range(sm, em + 1))
+
+
+def spread_n(total: Any, weights: Sequence[Any]) -> List[float]:
+    """把 total 按任意长度权重拆分，末项吸收尾差，保证各项之和 = total（1 位小数）。"""
+    t = num(total)
+    base = [num(w) for w in weights]
+    if not base:
+        base = [1.0]
+    s = sum(base)
+    if s <= 0:
+        base = [1.0] * len(base)
+        s = float(len(base))
+    out: List[float] = []
+    acc = 0.0
+    for w in base[:-1]:
+        v = r1(t * w / s)
+        out.append(v)
+        acc += v
+    out.append(r1(t - acc))
+    return out
+
+
+def init_sales_split_season_lines(
+    categories: List[Dict[str, Any]],
+    monthly_totals: Sequence[Any],
+    seasons: List[Dict[str, Any]],
+    default_shares: Sequence[float] | None = None,
+) -> List[Dict[str, Any]]:
+    """销售分解（季节模型）初始化。
+
+    monthly_totals: 12 个月的「各国家合计」目标（含税 AED 万元）。
+    seasons: [{season_code, season_year, seq, months:[int,...]}]
+    每季各品类按 default_shares 归一化分摊；季节金额 = 该季覆盖月份合计 × 占比。
+    """
+    mt = [num(v) for v in monthly_totals]
+    mt += [0.0] * (12 - len(mt))
+    n = len(categories)
+    shares = list(default_shares or ([1.0] * n))
+    if n and len(shares) != n:
+        shares = [1.0] * n
+    if n:
+        shares = normalize_shares(shares)
+    rows: List[Dict[str, Any]] = []
+    for i, cat in enumerate(categories):
+        row: Dict[str, Any] = {
+            "category_id": cat.get("categoryid") or cat.get("category_id") or "",
+            "category_name": cat.get("note") or cat.get("category_note") or cat.get("category_name") or "",
+            "category_name_en": cat.get("categoryname") or cat.get("category_name_en") or "",
+            "sort_no": cat.get("sort_no") or i,
+            "seasons": {},
+        }
+        share = shares[i] if i < len(shares) else 0.0
+        for s in seasons:
+            months = s.get("months") or [1, 2, 3]
+            season_total = sum(mt[m - 1] for m in months if 1 <= m <= 12)
+            amount = r1(season_total * share / 100.0)
+            mvals = spread_n(amount, [mt[m - 1] if 1 <= m <= 12 else 0.0 for m in months])
+            row["seasons"][s["season_code"]] = {"share": r2(share), "amount": amount, "months": mvals}
+        rows.append(row)
+    return rows
+
+
+def init_purchase_split_season_lines(
+    sales_rows: List[Dict[str, Any]],
+    seasons: List[Dict[str, Any]],
+    new_ratios: Sequence[float] | None = None,
+    sell_through_pct: Any = None,
+    discount_pct: Any = None,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """采购分解（季节模型）初始化，返回 {A,B,C: [ {category..., seasons:{code:{ratio,total,months,diff}}} ]}。
+
+    新品采购 = 季销售 × 新品比例% ÷ 售罄率 ÷ 折扣率；老品 = 季销售 × 老品比例%（不除系数）；C=A+B。
+    """
+    rows = sales_rows
+    n = len(rows)
+    ratios = list(new_ratios or ([30.0] * n))
+    if n and len(ratios) != n:
+        ratios = [ratios[0]] * n if ratios else [30.0] * n
+    a_out: List[Dict[str, Any]] = []
+    b_out: List[Dict[str, Any]] = []
+    c_out: List[Dict[str, Any]] = []
+    for i, line in enumerate(rows):
+        ratio = ratios[i] if i < len(ratios) else 30.0
+        base = {
+            "category_id": line.get("category_id", ""),
+            "category_name": line.get("category_name", ""),
+            "category_name_en": line.get("category_name_en", ""),
+            "sort_no": line.get("sort_no", i),
+            "seasons": {},
+        }
+        a = {**base, "seasons": {}}
+        b = {**base, "seasons": {}}
+        c = {**base, "seasons": {}}
+        line_seasons = line.get("seasons") or {}
+        for s in seasons:
+            code = s["season_code"]
+            sv = line_seasons.get(code) or {}
+            sales_amount = num(sv.get("amount"))
+            sales_months = list(sv.get("months") or [])
+            a_total = purchase_value(sales_amount, ratio, sell_through_pct, discount_pct)
+            b_total = old_purchase_value(sales_amount, 100.0 - ratio)
+            a_months = spread_n(a_total, sales_months)
+            b_months = spread_n(b_total, sales_months)
+            c_months = [r1(num(a_months[j]) + num(b_months[j])) for j in range(len(a_months))]
+            c_total = r1(a_total + b_total)
+            a["seasons"][code] = {"ratio": r2(ratio), "total": a_total, "months": a_months,
+                                  "diff": r1(a_total - sum(a_months))}
+            b["seasons"][code] = {"ratio": r2(100.0 - ratio), "total": b_total, "months": b_months,
+                                  "diff": r1(b_total - sum(b_months))}
+            c["seasons"][code] = {"ratio": r2(ratio), "total": c_total, "months": c_months,
+                                  "diff": r1(c_total - sum(c_months))}
+        a_out.append(a)
+        b_out.append(b)
+        c_out.append(c)
+    return {"A": a_out, "B": b_out, "C": c_out}

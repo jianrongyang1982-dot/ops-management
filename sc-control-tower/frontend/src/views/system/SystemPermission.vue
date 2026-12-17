@@ -5,7 +5,7 @@
         <el-tab-pane :label="t('perm.roleTab')" name="role">
           <div class="table-toolbar">
             <div class="table-toolbar-left">
-              <el-button type="primary" size="small" @click="openRole()">{{ t('perm.addRole') }}</el-button>
+              <el-button v-action="'create'" type="primary" size="small" @click="openRole()">{{ t('perm.addRole') }}</el-button>
             </div>
             <div class="table-toolbar-right">
               <el-tooltip :content="t('common.refresh')" placement="top">
@@ -28,7 +28,7 @@
               <el-table-column prop="user_count" :label="t('perm.userCount')" width="100" align="center" />
               <el-table-column :label="t('common.action')" width="230" align="center">
                 <template #default="{ row }">
-                  <el-tooltip :content="t('perm.configMenu')" placement="top">
+                  <el-tooltip :content="t('perm.actionConfig')" placement="top">
                     <el-button link class="op-btn" @click="openRoleMenus(row)"><el-icon><Setting /></el-icon></el-button>
                   </el-tooltip>
                   <el-tooltip :content="t('common.edit')" placement="top">
@@ -55,10 +55,10 @@
           <div class="table-toolbar">
             <div class="table-toolbar-left">
               <el-input v-model="userKw" size="small" :placeholder="t('perm.userSearch')" style="width:260px" clearable @keyup.enter="loadUsers" />
-              <el-button size="small" @click="loadUsers">{{ t('common.search') }}</el-button>
+              <el-button v-action="'query'" size="small" @click="loadUsers">{{ t('common.search') }}</el-button>
             </div>
             <div class="table-toolbar-right">
-              <el-button size="small" type="primary" @click="openUser()">{{ t('perm.assignRole') }}</el-button>
+              <el-button v-action="'assign'" size="small" type="primary" @click="openUser()">{{ t('perm.assignRole') }}</el-button>
             </div>
           </div>
           <div class="table-flex">
@@ -104,26 +104,52 @@
       </el-form>
       <template #footer>
         <el-button @click="roleVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="saveRole">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="saveRole">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
-    <!-- 角色菜单授权 -->
-    <el-dialog v-model="menuVisible" :title="t('perm.configMenuFor') + ' ' + currentRoleName" width="760px" top="8vh" destroy-on-close>
+    <!-- 角色菜单 + 功能权限授权 -->
+    <el-dialog v-model="menuVisible" :title="t('perm.actionConfigFor') + currentRoleName" width="900px" top="6vh" destroy-on-close>
+      <el-alert v-if="roleIsAdmin" :title="t('perm.adminTip')" type="info" :closable="false" show-icon style="margin-bottom:10px" />
+      <div v-else class="action-hint">{{ t('perm.actionHint') }}</div>
       <div v-loading="menuLoading" class="menu-tree">
         <div v-for="g in menuGroups" :key="g.code" class="menu-group">
-          <div class="menu-group-title">{{ isZh ? g.name : (g.name_en || g.name) }}</div>
+          <div class="menu-group-title">
+            <el-checkbox
+              class="all-check"
+              :model-value="groupState(g).ok"
+              :indeterminate="groupState(g).indeterminate"
+              :disabled="roleIsAdmin"
+              @change="(v: any) => onGroupAll(g, !!v)"
+            >{{ t('common.selectAll') }}</el-checkbox>
+            <span class="group-name">{{ isZh ? g.name : (g.name_en || g.name) }}</span>
+          </div>
           <div class="menu-items">
-            <el-checkbox v-for="m in g.menus" :key="m.code" v-model="menuChecked[m.code]" class="menu-check"
-                         :style="{ marginLeft: ((m._level || 1) - 1) * 18 + 'px' }">
-              {{ (m._level > 1 ? '└ ' : '') + (isZh ? m.name : (m.name_en || m.name)) }}
-            </el-checkbox>
+            <div v-for="m in g.menus" :key="m.code" class="menu-row" :style="{ marginLeft: ((m._level || 1) - 1) * 18 + 'px' }">
+              <el-checkbox v-model="menuChecked[m.code]" class="menu-check" :disabled="roleIsAdmin"
+                           @change="(v: any) => onMenuToggle(m.code, !!v)">
+                {{ (m._level > 1 ? '└ ' : '') + (isZh ? m.name : (m.name_en || m.name)) }}
+              </el-checkbox>
+              <el-checkbox-group v-if="menuActionDefs(m.code).length" v-model="actionChecked[m.code]" class="menu-actions" size="small"
+                                 :disabled="roleIsAdmin || !menuChecked[m.code]">
+                <el-checkbox v-for="a in menuActionDefs(m.code)" :key="a.code" :value="a.code">{{ actionLabel(a) }}</el-checkbox>
+              </el-checkbox-group>
+              <span v-else class="menu-no-action">{{ isZh ? '（无按钮）' : '(no buttons)' }}</span>
+              <el-checkbox
+                v-if="rowSelectable(m)"
+                class="row-all"
+                :model-value="rowState(m).ok"
+                :indeterminate="rowState(m).indeterminate"
+                :disabled="roleIsAdmin"
+                @change="(v: any) => onRowAll(m, !!v)"
+              >{{ t('common.selectAll') }}</el-checkbox>
+            </div>
           </div>
         </div>
       </div>
       <template #footer>
         <el-button @click="menuVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="saveRoleMenus">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" :disabled="roleIsAdmin" @click="saveRoleMenus">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -139,7 +165,7 @@
       </el-form>
       <template #footer>
         <el-button @click="userVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="saveUserRoles">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="saveUserRoles">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -180,12 +206,120 @@ const menuLoading = ref(false)
 const menuGroups = ref<MenuNode[]>([])
 const menuChecked = ref<Record<string, boolean>>({})
 const currentRole = ref('')
+const roleIsAdmin = ref(false)
 
-/** 把多级菜单树按层级展平为一维（带 _level），供授权勾选；文件夹本身也可勾选授权 */
+interface ActionDef { code: string; name: string; name_en?: string }
+const actionDefs = ref<ActionDef[]>([])
+const actionMap = ref<Record<string, string[]>>({})
+const actionChecked = ref<Record<string, string[]>>({})
+const actionDefByCode = computed<Record<string, ActionDef>>(() => {
+  const m: Record<string, ActionDef> = {}
+  for (const a of actionDefs.value) m[a.code] = a
+  return m
+})
+
+/** 某菜单实际拥有的按钮定义（按后端返回的 per-menu 映射过滤） */
+function menuActionDefs(code: string): ActionDef[] {
+  const codes = actionMap.value[code] || []
+  return codes.map((c) => actionDefByCode.value[c]).filter(Boolean) as ActionDef[]
+}
+
+function actionLabel(a: ActionDef) { return isZh.value ? a.name : (a.name_en || a.name) }
+
+/** 勾选菜单时默认授予该菜单原有的全部按钮，取消菜单时清空按钮 */
+function onMenuToggle(code: string, checked: boolean) {
+  actionChecked.value[code] = checked ? menuActionDefs(code).map((a) => a.code) : []
+}
+
+/** 某菜单的按钮编码列表 */
+function actionsOf(code: string): string[] {
+  return menuActionDefs(code).map((a) => a.code)
+}
+
+/** 单个菜单是否「全选」：菜单已勾 且 其全部按钮都已勾（无按钮时只看菜单） */
+function codeFully(code: string): boolean {
+  if (!menuChecked.value[code]) return false
+  const acts = actionsOf(code)
+  if (!acts.length) return true
+  const picked = actionChecked.value[code] || []
+  return acts.every((a) => picked.includes(a))
+}
+
+/** 单个菜单是否有任何勾选（菜单或任一按钮） */
+function codeAny(code: string): boolean {
+  return !!menuChecked.value[code] || (actionChecked.value[code] || []).length > 0
+}
+
+/** 一批菜单编码的全选/半选状态 */
+function scopeState(codes: string[]) {
+  let fully = 0
+  let any = 0
+  for (const c of codes) {
+    if (codeFully(c)) fully++
+    if (codeAny(c)) any++
+  }
+  const ok = codes.length > 0 && fully === codes.length
+  const indeterminate = !ok && any > 0
+  return { ok, indeterminate }
+}
+
+/** 对一批菜单编码整体勾选/取消（同时处理菜单授权与按钮） */
+function applyScope(codes: string[], on: boolean) {
+  for (const c of codes) {
+    menuChecked.value[c] = on
+    actionChecked.value[c] = on ? actionsOf(c) : []
+  }
+}
+
+/** 某行的子树菜单编码（自身 + 所有下级） */
+function rowCodes(m: any): string[] {
+  return m._codes && m._codes.length ? m._codes : [m.code]
+}
+
+/** 行级全选状态（含该行自身及其所有下级菜单/按钮） */
+function rowState(m: any) {
+  return scopeState(rowCodes(m))
+}
+
+/** 行级全选：勾上/取消该行整棵子树 */
+function onRowAll(m: any, on: boolean) {
+  applyScope(rowCodes(m), on)
+}
+
+/** 该行是否有可全选的内容（有按钮或有下级菜单） */
+function rowSelectable(m: any): boolean {
+  return rowCodes(m).length > 1 || actionsOf(m.code).length > 0
+}
+
+/** 分组（一级菜单）下的全部菜单编码 */
+function groupCodes(g: any): string[] {
+  const set = new Set<string>()
+  for (const m of g.menus) for (const c of rowCodes(m)) set.add(c)
+  return Array.from(set)
+}
+
+/** 一级菜单（整组）全选状态 */
+function groupState(g: any) {
+  return scopeState(groupCodes(g))
+}
+
+/** 一级菜单（整组）全选：勾上/取消该组全部菜单及按钮 */
+function onGroupAll(g: any, on: boolean) {
+  applyScope(groupCodes(g), on)
+}
+
+/** 收集某个树节点的全部子孙菜单编码（含自身） */
+function subtreeCodes(node: any): string[] {
+  const out: string[] = [node.code]
+  for (const ch of (node.children || [])) out.push(...subtreeCodes(ch))
+  return out
+}
+
+/** 把多级菜单树按层级展平为一维（带 _level、_codes），供授权勾选；文件夹本身也可勾选授权 */
 function flattenMenu(nodes: any[], level = 1): any[] {
   const out: any[] = []
   for (const n of nodes || []) {
-    out.push({ ...n, _level: level })
+    out.push({ ...n, _level: level, _codes: subtreeCodes(n) })
     if (n.children && n.children.length) out.push(...flattenMenu(n.children, level + 1))
   }
   return out
@@ -260,18 +394,35 @@ async function delRole(row: RoleRow) {
 
 async function openRoleMenus(row: RoleRow) {
   currentRole.value = row.role_code || ''
+  roleIsAdmin.value = !!row.is_admin
   menuVisible.value = true
   menuLoading.value = true
   try {
-    const [menuRes, checkedRes]: any[] = await Promise.all([
+    const reqs: any[] = [
       api.get('/menu/my-menus'),
       api.get('/menu/role-menus', { params: { role_code: row.role_code } }),
-    ])
+    ]
+    // 管理员无需读取/配置动作权限
+    if (!row.is_admin) {
+      reqs.push(api.get('/menu/role-menu-actions', { params: { role_code: row.role_code } }))
+    }
+    const [menuRes, checkedRes, actionRes]: any[] = await Promise.all(reqs)
     const groups = (menuRes.groups || []).map((g: any) => ({ ...g, menus: flattenMenu(g.menus || []) }))
     menuGroups.value = groups
     const set = new Set(checkedRes.items || [])
     menuChecked.value = {}
-    menuGroups.value.forEach((g) => g.menus.forEach((m) => { menuChecked.value[m.code] = set.has(m.code) }))
+    actionChecked.value = {}
+    menuGroups.value.forEach((g) => g.menus.forEach((m) => {
+      menuChecked.value[m.code] = set.has(m.code)
+      actionChecked.value[m.code] = []
+    }))
+    // 回填已配置的动作权限
+    for (const it of (actionRes?.items || [])) {
+      if (!actionChecked.value[it.menu_code]) actionChecked.value[it.menu_code] = []
+      if (!actionChecked.value[it.menu_code].includes(it.action_code)) {
+        actionChecked.value[it.menu_code].push(it.action_code)
+      }
+    }
   } catch (e) {
     menuGroups.value = []
   } finally { menuLoading.value = false }
@@ -282,6 +433,12 @@ async function saveRoleMenus() {
   try {
     const codes = Object.keys(menuChecked.value).filter((c) => menuChecked.value[c])
     await api.post('/menu/role-menus', { role_code: currentRole.value, menu_codes: codes })
+    // 保存按钮权限：仅保留已勾选菜单下的动作
+    const items: { menu_code: string; action_code: string }[] = []
+    for (const mc of codes) {
+      for (const ac of (actionChecked.value[mc] || [])) items.push({ menu_code: mc, action_code: ac })
+    }
+    await api.post('/menu/role-menu-actions', { role_code: currentRole.value, items })
     ElMessage.success(t('common.saved'))
     menuVisible.value = false
     await loadRoles()
@@ -305,7 +462,17 @@ async function saveUserRoles() {
   } finally { saving.value = false }
 }
 
-onMounted(async () => { await loadRoles(); await loadUsers() })
+onMounted(async () => {
+  await Promise.all([loadRoles(), loadUsers(), loadActionCatalog()])
+})
+
+async function loadActionCatalog() {
+  try {
+    const res: any = await api.get('/menu/actions-catalog')
+    actionDefs.value = res.items || []
+    actionMap.value = res.map || {}
+  } catch (e) { actionDefs.value = []; actionMap.value = {} }
+}
 </script>
 
 <style scoped>
@@ -317,7 +484,15 @@ onMounted(async () => { await loadRoles(); await loadUsers() })
 .role-tag { margin-right: 6px; }
 .menu-tree { max-height: 55vh; overflow: auto; }
 .menu-group { border-bottom: 1px solid #f0f2f5; padding: 10px 0; }
-.menu-group-title { font-weight: 600; color: #303133; font-size: 13px; margin-bottom: 8px; }
-.menu-items { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.menu-check { margin-right: 0; }
+.menu-group-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #303133; font-size: 13px; margin-bottom: 8px; }
+.menu-group-title .all-check { font-weight: 400; }
+.group-name { font-weight: 600; }
+.row-all { margin-left: 8px; font-size: 12px; }
+.menu-items { display: flex; flex-direction: column; gap: 4px; }
+.menu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.menu-check { margin-right: 0; min-width: 240px; }
+.menu-actions { display: inline-flex; flex-wrap: wrap; gap: 0 12px; }
+.menu-actions :deep(.el-checkbox) { margin-right: 0; }
+.menu-no-action { color: #c0c4cc; font-size: 12px; }
+.action-hint { color: #909399; font-size: 12px; margin-bottom: 8px; }
 </style>

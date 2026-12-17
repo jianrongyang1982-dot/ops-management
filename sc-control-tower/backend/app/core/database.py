@@ -109,6 +109,17 @@ class MySQLPool:
             with conn.cursor() as cur:
                 return cur.execute(sql, params)
 
+    def insert(self, sql: str, params: tuple | dict = ()) -> int:
+        """执行 INSERT 并返回新插入行的自增主键（lastrowid）。
+
+        ⚠️ cur.execute() 只返回「受影响行数」(INSERT 时为 1)，不是新主键。
+        需要拿到新 id 的插入（如先插入 line 再插 line_season）必须用本方法。
+        """
+        with self.transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                return int(cur.lastrowid or 0)
+
     def executemany(self, sql: str, seq_params: List[tuple]) -> int:
         with self.transaction() as conn:
             with conn.cursor() as cur:
@@ -128,3 +139,8 @@ def fetch_one(sql: str, params: tuple | dict = ()) -> Optional[Dict[str, Any]]:
 
 def execute(sql: str, params: tuple | dict = ()) -> int:
     return pool.execute(sql, params)
+
+
+def insert(sql: str, params: tuple | dict = ()) -> int:
+    """执行 INSERT 并返回新行自增主键（而非受影响行数）。"""
+    return pool.insert(sql, params)

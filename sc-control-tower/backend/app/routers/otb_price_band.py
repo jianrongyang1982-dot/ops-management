@@ -66,6 +66,35 @@ def _fnum(v: Any, default: float = 0.0) -> float:
         return default
 
 
+def _resolve_subsub_id(fy: str, bu: str, brand: str, cid: str, sub_en: str, sub_cn: str) -> str:
+    """按小类名（英文优先、回退中文）从「价格带设定」反查 9 位小类编码；查不到返回空串。"""
+    if not (sub_en or sub_cn):
+        return ""
+    try:
+        if sub_en:
+            r = store.find_one(
+                "price_band",
+                "fiscal_year=%s AND bu_code=%s AND brand=%s AND category_id=%s AND subsub_name_en=%s",
+                (fy, bu, brand, cid, sub_en),
+            )
+            if r and r.get("subsub_id"):
+                return str(r.get("subsub_id")).strip()
+        if sub_cn:
+            r = store.find_one(
+                "price_band",
+                "fiscal_year=%s AND bu_code=%s AND brand=%s AND category_id=%s AND subsub_name=%s",
+                (fy, bu, brand, cid, sub_cn),
+            )
+            if r and r.get("subsub_id"):
+                return str(r.get("subsub_id")).strip()
+        # 当前品牌未命中时回退「全部品牌(brand='')」
+        if (brand or "").strip():
+            return _resolve_subsub_id(fy, bu, "", cid, sub_en, sub_cn)
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
+
+
 # ---------------------------------------------------------------------------
 # 品类主数据索引（一次请求内缓存）
 # ---------------------------------------------------------------------------
@@ -221,6 +250,12 @@ def price_band_rows(
     fiscalYear: str = "FY2027", buCode: str = "", brand: str = "", nodeId: str = "",
     user: dict = Depends(get_current_user),
 ):
+    items = _pb_node_items(fiscalYear, buCode, brand, nodeId)
+    return {"items": items, "count": len(items)}
+
+
+def _pb_node_items(fiscalYear: str, buCode: str, brand: str, nodeId: str) -> List[Dict[str, Any]]:
+    """某树节点下所有小类的设定行（供 rows 接口与导入模板复用）。"""
     idx = _category_index()
     smap = _load_settings(fiscalYear, buCode, brand)
     # 仅保留当前品牌下品类对应的叶子，避免未选节点时混入其它品牌的小类
@@ -254,7 +289,7 @@ def price_band_rows(
             "avg_price": _fnum(first.get("avg_price")),
             "category_tag": str(first.get("category_tag") or ""),
         })
-    return {"items": out, "count": len(out)}
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -382,6 +417,7 @@ def plan_init_from_band(payload: InitFromBandIn, user: dict = Depends(get_curren
 
     created = 0
     skipped = 0
+    has_ssid = store.column_exists("plan", "subsub_id")
     for s in settings:
         sub_en = str(s.get("subsub_name_en") or "").strip()
         sub_cn = str(s.get("subsub_name") or "").strip()
@@ -406,7 +442,7 @@ def plan_init_from_band(payload: InitFromBandIn, user: dict = Depends(get_curren
         if exist:
             continue
         try:
-            store.insert_row("plan", {
+            row: Dict[str, Any] = {
                 "fiscal_year": payload.fiscalYear, "bu_code": payload.buCode, "brand": payload.brand,
                 "category_id": cid,
                 "category_name": s.get("category_name") or "", "category_name_en": s.get("category_name_en") or "",
@@ -416,7 +452,10 @@ def plan_init_from_band(payload: InitFromBandIn, user: dict = Depends(get_curren
                 "band": band, "avg_price": avg_price,
                 "spu_qty": 0, "skc_qty": 0, "sku_qty": 0,
                 "source": "auto", "sort_no": s.get("sort_no") or 0, "creator": operator,
-            })
+            }
+            if has_ssid:
+                row["subsub_id"] = str(s.get("subsub_id") or "").strip()
+            store.insert_row("plan", row)
             created += 1
         except Exception:  # noqa: BLE001 唯一键冲突等个别行失败不影响整体
             continue
@@ -444,6 +483,7 @@ _PLAN_HEADER_ALIAS: Dict[str, str] = {
     "中类英文": "subgroup_name_en",
     "小类": "subsub_name", "小类中文": "subsub_name", "subsubname": "subsub_name",
     "小类英文": "subsub_name_en",
+    "小类编码": "subsub_id", "小类代码": "subsub_id", "小类id": "subsub_id", "subsubid": "subsub_id",
     "价格带": "band", "价格区间": "band",
     "均价": "avg_price", "平均价": "avg_price",
     "款数量": "spu_qty", "款数": "spu_qty", "spu": "spu_qty", "spu数量": "spu_qty", "spuqty": "spu_qty",
@@ -519,6 +559,7 @@ async def plan_import(
 
     inserted = updated = skipped = 0
     errors: List[str] = []
+    has_ssid = store.column_exists("plan", "subsub_id")
     for idx, values in enumerate(raw_rows, start=2):
         payload: Dict[str, Any] = {}
         for i, field in enumerate(headers):
@@ -552,6 +593,11 @@ async def plan_import(
             "source": "manual",
             "modifier": operator,
         }
+        if has_ssid:
+            ssid = str(payload.get("subsub_id") or "").strip() or _resolve_subsub_id(
+                fiscalYear, buCode, brand, cid, sub_en, sub_cn)
+            if ssid:
+                data["subsub_id"] = ssid
         try:
             # 匹配键：品类 + 价格带 + 小类（优先英文名，回退中文名）
             if sub_en:
@@ -580,4 +626,200 @@ async def plan_import(
             errors.append(f"第 {idx} 行（{cid}）：{exc}")
 
     store.audit("plan", "import", operator, new_value=f"新增{inserted}/更新{updated}/跳过{skipped}")
+    return {"ok": True, "inserted": inserted, "updated": updated, "skipped": skipped, "errors": errors[:20]}
+
+
+# ---------------------------------------------------------------------------
+# 类别价格带设定：Excel 模板 + 导入
+# ---------------------------------------------------------------------------
+_PB_HEADER_ALIAS: Dict[str, str] = {
+    "品类编码": "category_id", "品类代码": "category_id", "categoryid": "category_id", "品类": "category_id",
+    "品类中文": "category_name", "品类名称": "category_name", "categoryname": "category_name",
+    "品类英文": "category_name_en", "categoryename": "category_name_en",
+    "大类": "group_name", "大类中文": "group_name", "groupname": "group_name",
+    "中类": "subgroup_name", "中类中文": "subgroup_name", "subgroupname": "subgroup_name",
+    "小类编码": "subsub_id", "小类代码": "subsub_id", "小类id": "subsub_id", "subsubid": "subsub_id",
+    "小类": "subsub_name", "小类中文": "subsub_name", "小类名称": "subsub_name", "subsubname": "subsub_name",
+    "小类英文": "subsub_name_en",
+    "价格带": "band", "价格区间": "band",
+    "均价": "avg_price", "平均价": "avg_price",
+    "品类标记": "category_tag", "标记": "category_tag", "策略": "category_tag", "策略标记": "category_tag",
+    "tag": "category_tag", "strategy": "category_tag",
+    "价格带序号": "band_seq", "序号": "band_seq", "bandseq": "band_seq",
+}
+
+
+def _canon_pb(h: Any) -> str:
+    raw = _clean(h)
+    if raw in _PB_HEADER_ALIAS:
+        return _PB_HEADER_ALIAS[raw]
+    key = raw.lower().replace(" ", "").replace("_", "").replace("-", "")
+    for alias, field in _PB_HEADER_ALIAS.items():
+        if alias.lower().replace(" ", "").replace("_", "").replace("-", "") == key:
+            return field
+    return key
+
+
+@router.get("/price-band/import-template")
+def price_band_import_template(
+    fiscalYear: str = "FY2027", buCode: str = "", brand: str = "", nodeId: str = "",
+    user: dict = Depends(get_current_user),
+):
+    """下载价格带导入模板：优先按当前 BU/品牌/节点预填真实小类（含 9 位小类编码），
+    用户只需补「价格带 / 均价 / 品类标记」即可。品类编码、小类编码列强制为文本，避免前导 0 丢失。"""
+    try:
+        from openpyxl import Workbook
+        from openpyxl.utils import get_column_letter
+    except ImportError:
+        raise HTTPException(status_code=500, detail="openpyxl 未安装，无法生成模板")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "价格带设定"
+    header = ["品类编码", "品类中文", "大类", "中类", "小类编码", "小类中文", "小类英文",
+              "价格带", "均价", "品类标记", "价格带序号"]
+    ws.append(header)
+
+    # 取真实小类行（受当前品牌 + 节点约束）；失败/为空时回退示例
+    try:
+        items = _pb_node_items(fiscalYear, buCode, brand, nodeId)
+    except Exception:  # noqa: BLE001
+        items = []
+    items = items[:5000]
+
+    data_rows: List[List[Any]] = []
+    if items:
+        for it in items:
+            bands = it.get("bands") or []
+            sub_id = str(it.get("subsub_id") or "")
+            base = [
+                str(it.get("category_id") or ""), it.get("category_name") or "",
+                it.get("group_name") or "", it.get("subgroup_name") or "",
+                sub_id, it.get("subsub_name") or "", it.get("subsub_name_en") or "",
+            ]
+            if bands:
+                for bi, b in enumerate(bands, start=1):
+                    data_rows.append(base + [str(b.get("band") or ""), _fnum(b.get("avg_price")),
+                                             it.get("category_tag") or "", bi])
+            else:
+                # 未设定的价格带：预填小类，价格带/均价留空供填写
+                data_rows.append(base + ["", "", it.get("category_tag") or "", 1])
+    else:
+        # 回退示例（9 位小类编码，仅格式示范）
+        data_rows.append(["200", "鞋类", "Street", "Street Frenum", "200010101",
+                          "BR Trek Runner Sneaker", "BR Trek Runner Sneaker", "0-50", 45, "重点", 1])
+        data_rows.append(["200", "鞋类", "Street", "Street Frenum", "200010101",
+                          "BR Trek Runner Sneaker", "BR Trek Runner Sneaker", "50-100", 80, "重点", 2])
+
+    for r in data_rows:
+        ws.append(r)
+
+    # 品类编码(A)、小类编码(E) 及 价格带序号(K) 设为文本，防止前导 0 丢失 / 科学计数
+    text_cols = {1, 5, 11}
+    for col in text_cols:
+        for row_idx in range(2, ws.max_row + 1):
+            ws.cell(row=row_idx, column=col).number_format = "@"
+    # 列宽
+    widths = [12, 14, 16, 18, 14, 24, 24, 14, 10, 12, 12]
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="OTB_category_price_band_template.xlsx"'},
+    )
+
+
+@router.post("/price-band/import")
+async def price_band_import(
+    file: UploadFile = File(...), fiscalYear: str = "FY2027", buCode: str = "", brand: str = "",
+    user: dict = Depends(get_current_user),
+):
+    """导入价格带设定：按「品类×小类×价格带」增量 upsert，不删除未在文件中的既有价格带。
+
+    匹配键：财年×BU×品牌×品类×小类×价格带（品类为空时退化为 小类×价格带）。
+    已存在则更新 均价/标记/名称/序号；不存在则新增。
+    """
+    operator = _user(user)
+    content = await file.read()
+    try:
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(content), data_only=True)
+        ws = wb.active
+        headers = [_canon_pb(c.value) for c in ws[1]]
+        raw_rows = list(ws.iter_rows(min_row=2, values_only=True))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=f"文件解析失败：{exc}")
+
+    if "subsub_id" not in headers:
+        raise HTTPException(status_code=400, detail="表头缺少「小类编码 / subsub_id」列")
+
+    ready = store.column_exists("price_band", "band_seq")
+    inserted = updated = skipped = 0
+    errors: List[str] = []
+    for idx, values in enumerate(raw_rows, start=2):
+        payload: Dict[str, Any] = {}
+        for i, field in enumerate(headers):
+            if not field or i >= len(values):
+                continue
+            val = _clean(values[i])
+            if val != "":
+                payload[field] = val
+        subsub_id = str(payload.get("subsub_id") or "").strip()
+        if not subsub_id:
+            skipped += 1
+            continue
+        category_id = str(payload.get("category_id") or "").strip()
+        band = str(payload.get("band") or "").strip()
+        avg_price = _fnum(payload.get("avg_price"))
+        tag = str(payload.get("category_tag") or "").strip()
+        if not (band or avg_price > 0 or tag):
+            skipped += 1
+            continue
+        data: Dict[str, Any] = {
+            "fiscal_year": fiscalYear, "bu_code": buCode, "brand": brand,
+            "category_id": category_id,
+            "category_name": str(payload.get("category_name") or ""),
+            "category_name_en": str(payload.get("category_name_en") or ""),
+            "group_name": str(payload.get("group_name") or ""),
+            "subgroup_name": str(payload.get("subgroup_name") or ""),
+            "subsub_id": subsub_id,
+            "subsub_name": str(payload.get("subsub_name") or ""),
+            "subsub_name_en": str(payload.get("subsub_name_en") or ""),
+            "band": band,
+            "avg_price": avg_price,
+            "category_tag": tag,
+            "status": 1,
+            "modifier": operator,
+        }
+        if ready and payload.get("band_seq") not in (None, ""):
+            data["band_seq"] = int(_fnum(payload.get("band_seq")))
+        try:
+            if category_id:
+                exist = store.find_one(
+                    "price_band",
+                    "fiscal_year=%s AND bu_code=%s AND brand=%s AND category_id=%s AND subsub_id=%s AND band=%s",
+                    (fiscalYear, buCode, brand, category_id, subsub_id, band),
+                )
+            else:
+                exist = store.find_one(
+                    "price_band",
+                    "fiscal_year=%s AND bu_code=%s AND brand=%s AND subsub_id=%s AND band=%s",
+                    (fiscalYear, buCode, brand, subsub_id, band),
+                )
+            if exist:
+                store.update_row("price_band", int(exist["id"]), data)
+                updated += 1
+            else:
+                data["creator"] = operator
+                store.insert_row("price_band", data)
+                inserted += 1
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"第 {idx} 行（{subsub_id}/{band}）：{exc}")
+
+    store.audit("price_band", "import", operator,
+                new_value=f"{fiscalYear}/{buCode}/{brand} 新增{inserted}/更新{updated}/跳过{skipped}")
     return {"ok": True, "inserted": inserted, "updated": updated, "skipped": skipped, "errors": errors[:20]}

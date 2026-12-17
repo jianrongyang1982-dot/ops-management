@@ -66,20 +66,20 @@
         </el-form>
         <div class="search-card-actions">
           <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('otbPlan.common.reset') }}</el-button>
-          <el-button type="primary" @click="applyFilter"><el-icon><Search /></el-icon> {{ t('otbPlan.common.search') }}</el-button>
+          <el-button v-action="'query'" type="primary" @click="applyFilter"><el-icon><Search /></el-icon> {{ t('otbPlan.common.search') }}</el-button>
         </div>
       </div>
 
       <div class="table-card">
         <div class="table-toolbar">
           <div class="table-toolbar-left">
-            <el-button type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.common.add') }}</el-button>
-            <el-button type="warning" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.shop.importBtn') }}</el-button>
-            <el-button
+            <el-button v-action="'create'" type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.common.add') }}</el-button>
+            <el-button v-action="'import'" type="warning" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.shop.importBtn') }}</el-button>
+            <el-button v-action="'sync'"
               type="success" :loading="syncing" :disabled="!canSync" @click="sync"
               :title="canSync ? '' : t('otbPlan.common.syncTip')"
             ><el-icon><Refresh /></el-icon> {{ t('otbPlan.common.sync') }}</el-button>
-            <el-button @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
+            <el-button v-action="'export'" @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
             <el-tag v-if="selectedKey" closable size="small" @close="selectAll">{{ selectedPath }}</el-tag>
           </div>
           <div class="table-toolbar-right">
@@ -127,8 +127,8 @@
             </el-table-column>
             <el-table-column :label="t('otbPlan.common.operation')" width="120" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" @click.stop="openDetail(row)">{{ t('otbPlan.common.view') }}</el-button>
-                <el-button link type="primary" size="small" @click.stop="openEdit(row)">{{ t('otbPlan.common.edit') }}</el-button>
+                <el-button v-action="'view'" link type="primary" size="small" @click.stop="openDetail(row)">{{ t('otbPlan.common.view') }}</el-button>
+                <el-button v-action="'edit'" link type="primary" size="small" @click.stop="openEdit(row)">{{ t('otbPlan.common.edit') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -153,9 +153,9 @@
       </div>
       <el-empty v-else :description="t('otbPlan.common.noData')" />
       <template #footer>
-        <el-button type="danger" plain @click="del(detailRow)">{{ t('otbPlan.common.delete') }}</el-button>
+        <el-button v-action="'delete'" type="danger" plain @click="del(detailRow)">{{ t('otbPlan.common.delete') }}</el-button>
         <el-button @click="detailVisible = false">{{ t('otbPlan.common.close') }}</el-button>
-        <el-button type="primary" @click="openEdit(detailRow)">{{ t('otbPlan.common.edit') }}</el-button>
+        <el-button v-action="'edit'" type="primary" @click="openEdit(detailRow)">{{ t('otbPlan.common.edit') }}</el-button>
       </template>
     </el-drawer>
 
@@ -166,7 +166,7 @@
         {{ t('otbPlan.shop.importTip2') }}
       </div>
       <div class="import-actions">
-        <el-button link type="primary" @click="downloadTemplate"><el-icon><Download /></el-icon> {{ t('otbPlan.shop.downloadTpl') }}</el-button>
+        <el-button v-action="'download_template'" link type="primary" @click="downloadTemplate"><el-icon><Download /></el-icon> {{ t('otbPlan.shop.downloadTpl') }}</el-button>
       </div>
       <el-upload
         drag :auto-upload="false" :limit="1" accept=".xlsx,.xlsm"
@@ -177,7 +177,7 @@
       </el-upload>
       <template #footer>
         <el-button @click="importVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="importing" @click="submitImport">{{ t('otbPlan.common.startImport') }}</el-button>
+        <el-button v-action="'start_import'" type="primary" :loading="importing" @click="submitImport">{{ t('otbPlan.common.startImport') }}</el-button>
       </template>
     </el-dialog>
 
@@ -245,7 +245,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

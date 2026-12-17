@@ -33,6 +33,7 @@ from app.services.master_data import (  # noqa: F401,E402
     goods,
     place,
     shop,
+    vender,
 )
 
 # 审计字段中文名（所有实体共用）

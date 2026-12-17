@@ -20,7 +20,7 @@
       </el-form>
       <div class="search-card-actions">
         <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('common.reset') }}</el-button>
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
       </div>
     </div>
 
@@ -127,7 +127,7 @@
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="saveEdit">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="saveEdit">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

@@ -3,8 +3,8 @@
     <div class="list-page-card rel-page">
       <div class="toolbar">
         <el-input v-model="brandKeyword" :placeholder="t('otb.brandCat.searchBrand')" clearable style="width:200px" />
-        <el-button type="primary" @click="loadAll"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
-        <el-button type="success" :disabled="!currentBrand" :loading="saving" @click="save">
+        <el-button v-action="'query'" type="primary" @click="loadAll"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'save'" type="success" :disabled="!currentBrand" :loading="saving" @click="save">
           <el-icon><Check /></el-icon> {{ t('otb.brandCat.saveSetting') }}
         </el-button>
         <span class="tip-text">{{ t('otb.brandCat.tip') }}</span>
@@ -75,7 +75,7 @@
             </div>
             <div class="save-bar">
               <span>{{ t('otb.brandCat.savedInfo', { n: checkedCount, primary: primaryCategory ? ' · ' + t('otb.brandCat.primary') : t('otb.brandCat.noPrimary'), p: primaryCategory }) }}</span>
-              <el-button type="primary" :loading="saving" @click="save">{{ t('otb.brandCat.saveSetting') }}</el-button>
+              <el-button v-action="'save'" type="primary" :loading="saving" @click="save">{{ t('otb.brandCat.saveSetting') }}</el-button>
             </div>
           </template>
           <div v-else class="empty-select">

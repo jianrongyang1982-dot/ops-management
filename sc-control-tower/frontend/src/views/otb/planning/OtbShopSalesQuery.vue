@@ -63,9 +63,9 @@
             </el-form-item>
           </el-form>
           <div class="search-card-actions">
-            <el-button type="primary" :loading="loading" @click="loadData"><el-icon><Search /></el-icon> {{ t('otbPlan.common.search') }}</el-button>
+            <el-button v-action="'query'" type="primary" :loading="loading" @click="loadData"><el-icon><Search /></el-icon> {{ t('otbPlan.common.search') }}</el-button>
             <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('otbPlan.common.reset') }}</el-button>
-            <el-button @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
+            <el-button v-action="'export'" @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
           </div>
         </div>
 

@@ -63,13 +63,13 @@
         </div>
         <div class="search-card-actions">
           <el-button @click="resetFilters"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
-          <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+          <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
         </div>
       </div>
       <div class="toolbar">
-        <el-button type="success" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('container.create') }}</el-button>
-        <el-button type="warning" @click="openImport"><el-icon><Upload /></el-icon> {{ t('container.import') }}</el-button>
-        <el-button @click="downloadTemplate"><el-icon><Download /></el-icon> {{ t('container.downloadTemplate') }}</el-button>
+        <el-button v-action="'create'" type="success" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('container.create') }}</el-button>
+        <el-button v-action="'import'" type="warning" @click="openImport"><el-icon><Upload /></el-icon> {{ t('container.import') }}</el-button>
+        <el-button v-action="'download_template'" @click="downloadTemplate"><el-icon><Download /></el-icon> {{ t('container.downloadTemplate') }}</el-button>
         <!-- 列设置：显隐 + 拖拽排序 -->
         <el-popover placement="bottom-start" :width="240" trigger="click">
           <template #reference>
@@ -133,7 +133,7 @@
               </template>
               <template v-else-if="col.slot === 'operation'" #default="{row}">
                 <el-button link type="success" size="small" :loading="logisticsingId === row.id" @click="syncLogistics(row)">{{ t('container.logisticsAction') }}</el-button>
-                <el-button link type="warning" size="small" :loading="syncingId === row.id" @click="syncRow(row)">{{ t('container.syncAction') }}</el-button>
+                <el-button v-action="'sync'" link type="warning" size="small" :loading="syncingId === row.id" @click="syncRow(row)">{{ t('container.syncAction') }}</el-button>
                 <el-button link type="info" size="small" :loading="resettingId === row.id" @click="resetFlag(row)">{{ t('container.resetFlag') }}</el-button>
                 <el-tooltip :content="t('common.edit')" placement="top">
                 <el-button link class="op-btn" @click="openEdit(row)"><el-icon><EditPen /></el-icon></el-button>
@@ -174,7 +174,7 @@
                 <el-tag v-if="row.is_delay" type="danger" size="small">{{ t('container.statusDelay') }}</el-tag>
                 <el-tag v-if="isBookingCancelled(row)" type="danger" effect="dark" size="small" :title="t('container.bookingCancelledTip')">{{ t('container.bookingCancelled') }}</el-tag>
                 <el-button link type="success" size="small" :loading="logisticsingId === row.id" @click="syncLogistics(row)">{{ t('container.logisticsAction') }}</el-button>
-                <el-button link type="warning" size="small" :loading="syncingId === row.id" @click="syncRow(row)">{{ t('container.syncAction') }}</el-button>
+                <el-button v-action="'sync'" link type="warning" size="small" :loading="syncingId === row.id" @click="syncRow(row)">{{ t('container.syncAction') }}</el-button>
                 <el-button link type="info" size="small" :loading="resettingId === row.id" @click="resetFlag(row)">{{ t('container.resetFlag') }}</el-button>
                 <el-tooltip :content="t('common.edit')" placement="top">
                 <el-button link class="op-btn" @click="openEdit(row)"><el-icon><EditPen /></el-icon></el-button>
@@ -315,7 +315,7 @@
       </el-form>
       <template #footer>
         <el-button @click="formVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="submitForm">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="submitForm">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -330,7 +330,7 @@
       </el-upload>
       <template #footer>
         <el-button @click="importVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="importing" @click="submitImport">{{ t('container.importStart') }}</el-button>
+        <el-button v-action="'start_import'" type="primary" :loading="importing" @click="submitImport">{{ t('container.importStart') }}</el-button>
       </template>
     </el-dialog>
   </div>

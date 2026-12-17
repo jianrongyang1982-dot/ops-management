@@ -43,7 +43,7 @@
         <div class="search-card">
           <el-form :inline="true" @submit.prevent>
             <el-form-item :label="t('otbPlan.common.fiscalYear')">
-              <el-select v-model="fiscalYear" style="width: 120px" @change="loadData">
+              <el-select v-model="fiscalYear" style="width: 120px" @change="onFiscalChange">
                 <el-option v-for="y in FISCAL_YEARS" :key="y" :label="y" :value="y" />
               </el-select>
             </el-form-item>
@@ -57,6 +57,11 @@
                 <el-option v-for="b in brandOpts" :key="b" :label="b" :value="b" />
               </el-select>
             </el-form-item>
+            <el-form-item :label="t('otbPlan.merch.colSeason')">
+              <el-select v-model="season" clearable filterable :placeholder="t('otbPlan.common.all')" style="width: 150px" @change="loadData">
+                <el-option v-for="s in seasonOpts" :key="s" :label="s" :value="s" />
+              </el-select>
+            </el-form-item>
           </el-form>
           <div class="search-card-actions">
             <el-button :loading="loading" @click="loadData"><el-icon><Refresh /></el-icon> {{ t('otbPlan.common.refresh') }}</el-button>
@@ -66,12 +71,12 @@
         <div class="table-card">
           <div class="table-toolbar">
             <div class="table-toolbar-left">
-              <el-button type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.common.add') }}</el-button>
-              <el-button type="success" :loading="generating" @click="initFromBand">
+              <el-button v-action="'create'" type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.common.add') }}</el-button>
+              <el-button v-action="'init'" type="success" :loading="generating" @click="initFromBand">
                 <el-icon><MagicStick /></el-icon> {{ t('otbPlan.merch.initFromBand') }}
               </el-button>
-              <el-button :loading="importing" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.merch.importBtn') }}</el-button>
-              <el-button @click="downloadTpl"><el-icon><Download /></el-icon> {{ t('otbPlan.merch.downloadTpl') }}</el-button>
+              <el-button v-action="'import'" :loading="importing" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.merch.importBtn') }}</el-button>
+              <el-button v-action="'download_template'" @click="downloadTpl"><el-icon><Download /></el-icon> {{ t('otbPlan.merch.downloadTpl') }}</el-button>
             </div>
             <div class="table-toolbar-right">
               <span class="muted">{{ t('otbPlan.merch.tip') }}</span>
@@ -82,6 +87,7 @@
             <el-table :data="displayRows" v-loading="loading" border stripe size="small" height="100%">
               <el-table-column type="index" :label="t('otbPlan.common.seq')" width="56" align="center" />
               <el-table-column prop="brand" :label="t('otbPlan.merch.colBrand')" width="120" show-overflow-tooltip />
+              <el-table-column prop="season" :label="t('otbPlan.merch.colSeason')" width="120" />
               <el-table-column prop="category_id" :label="t('otbPlan.merch.colCatId')" width="100" />
               <el-table-column :label="t('otbPlan.merch.colCat')" width="150" show-overflow-tooltip>
                 <template #default="{ row }">
@@ -121,6 +127,7 @@
       <el-form :model="form" label-width="110px">
         <el-row :gutter="12">
           <el-col :span="12"><el-form-item :label="t('otbPlan.merch.colBrand')"><el-input v-model="form.brand" :placeholder="brand || t('otbPlan.common.all')" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item :label="t('otbPlan.merch.colSeason')"><el-select v-model="form.season" filterable allow-create clearable :placeholder="t('otbPlan.merch.phSeason')" style="width: 100%"><el-option v-for="s in formSeasonOpts" :key="s" :label="s" :value="s" /></el-select></el-form-item></el-col>
           <el-col :span="12"><el-form-item :label="t('otbPlan.merch.fldCatId')" required><el-input v-model="form.category_id" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item :label="t('otbPlan.merch.fldCatZh')"><el-input v-model="form.category_name" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item :label="t('otbPlan.merch.fldCatEn')"><el-input v-model="form.category_name_en" /></el-form-item></el-col>
@@ -139,7 +146,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -148,7 +155,7 @@
       <div class="import-tip">
         <p>{{ t('otbPlan.merch.importTip1') }}</p>
         <p class="muted">{{ t('otbPlan.merch.importTip2') }}</p>
-        <el-button link type="primary" @click="downloadTpl">{{ t('otbPlan.merch.downloadTpl') }}</el-button>
+        <el-button v-action="'download_template'" link type="primary" @click="downloadTpl">{{ t('otbPlan.merch.downloadTpl') }}</el-button>
       </div>
       <el-upload
         drag :auto-upload="false" :limit="1" :show-file-list="true"
@@ -159,7 +166,7 @@
       </el-upload>
       <template #footer>
         <el-button @click="importVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="importing" :disabled="!importFile" @click="doImport">{{ t('otbPlan.common.startImport') }}</el-button>
+        <el-button v-action="'start_import'" type="primary" :loading="importing" :disabled="!importFile" @click="doImport">{{ t('otbPlan.common.startImport') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -180,8 +187,11 @@ const { t } = useI18n()
 const fiscalYear = ref(FISCAL_YEARS[0])
 const buCode = ref('')
 const brand = ref('')
+const season = ref('')
 const buList = ref<any[]>([])
 const brandOpts = ref<string[]>([])
+const seasonOpts = ref<string[]>([])
+const brandSeasonMap = ref<Record<string, string[]>>({})
 const treeData = ref<any[]>([])
 const treeFilter = ref('')
 const treeRef = ref<any>(null)
@@ -199,6 +209,12 @@ const importVisible = ref(false)
 const importFile = ref<File | null>(null)
 
 const expandedKeys = computed(() => treeData.value.map((n) => n.id))
+
+/** 编辑弹窗的季节下拉：优先按当前行品牌取季节，回退到全年季节合集（避免品牌筛选=全部时无选项） */
+const formSeasonOpts = computed(() => {
+  const b = String(form.value.brand || '').trim()
+  return (b && brandSeasonMap.value[b]) ? brandSeasonMap.value[b] : seasonOpts.value
+})
 
 /** 选中节点对应的品类编码（编码带层级前缀，前 3 位即品类） */
 const selectedCategoryId = computed(() => selectedNode.value ? String(selectedNode.value.id).slice(0, 3) : '')
@@ -223,7 +239,7 @@ function filterNode(value: string, data: any) {
 
 function emptyForm() {
   return {
-    brand: brand.value, category_id: '', category_name: '', category_name_en: '',
+    brand: brand.value, season: season.value || '', category_id: '', category_name: '', category_name_en: '',
     group_name: '', group_name_en: '', subgroup_name: '', subgroup_name_en: '',
     subsub_name: '', subsub_name_en: '', band: '', avg_price: 0, spu_qty: 0, skc_qty: 0, sku_qty: 0,
   }
@@ -241,6 +257,29 @@ async function loadBrands() {
   if (!brand && brandOpts.value.length) brand.value = brandOpts.value[0]
 }
 
+/** 加载该财年全部品牌的季节设定：union 供顶部筛选，按品牌建映射供编辑弹窗使用 */
+async function loadSeasonOpts() {
+  seasonOpts.value = []
+  brandSeasonMap.value = {}
+  try {
+    const r = await otbPlanningApi.brandSeasonList(fiscalYear.value, '')
+    const union = new Set<string>()
+    const map: Record<string, Set<string>> = {}
+    ;(r.items || []).forEach((x: any) => {
+      const v = String(x.season_year || x.season_code || '').trim()
+      if (!v) return
+      union.add(v)
+      const name = String(x.brand_name || '').trim()
+      const code = String(x.brand_code || '').trim()
+      ;[name, code].forEach((k) => { if (k) { if (!map[k]) map[k] = new Set<string>(); map[k].add(v) } })
+    })
+    seasonOpts.value = Array.from(union)
+    const out: Record<string, string[]> = {}
+    Object.keys(map).forEach((k) => { out[k] = Array.from(map[k]) })
+    brandSeasonMap.value = out
+  } catch { seasonOpts.value = []; brandSeasonMap.value = {} }
+}
+
 async function loadTree() {
   const r = await otbPriceBandApi.tree(buCode.value, brand.value)
   treeData.value = r.items || []
@@ -251,7 +290,7 @@ async function loadData() {
   if (!buCode.value) return
   loading.value = true
   try {
-    const res = await otbPlanningApi.planList(fiscalYear.value, buCode.value, brand.value)
+    const res = await otbPlanningApi.planList(fiscalYear.value, buCode.value, brand.value, season.value)
     rows.value = res.items || []
   } finally { loading.value = false }
 }
@@ -267,15 +306,25 @@ function onNodeClick(data: any) {
 
 async function onBuChange() {
   brand.value = ''
+  season.value = ''
   selectedNode.value = null
   await loadBrands()
+  await loadSeasonOpts()
   await loadTree()
   await loadData()
 }
 
 async function onBrandChange() {
+  season.value = ''
   selectedNode.value = null
+  await loadSeasonOpts()
   await loadTree()
+  await loadData()
+}
+
+async function onFiscalChange() {
+  season.value = ''
+  await loadSeasonOpts()
   await loadData()
 }
 
@@ -360,6 +409,7 @@ async function doImport() {
 onMounted(async () => {
   await loadBu()
   await loadBrands()
+  await loadSeasonOpts()
   await loadTree()
   await loadData()
 })

@@ -26,11 +26,11 @@
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-button type="primary" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.salesTarget.btnImport') }}</el-button>
-          <el-button @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
-          <el-button @click="openTax"><el-icon><Setting /></el-icon> {{ t('otbPlan.salesTarget.btnCountryTax') }}</el-button>
-          <el-button type="success" :loading="acting" @click="confirmAll"><el-icon><Select /></el-icon> {{ t('otbPlan.common.confirm') }}</el-button>
-          <el-button type="warning" :loading="acting" @click="generateTotal"><el-icon><Promotion /></el-icon> {{ t('otbPlan.salesTarget.btnGenTotal') }}</el-button>
+          <el-button v-action="'import'" type="primary" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.salesTarget.btnImport') }}</el-button>
+          <el-button v-action="'export'" @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
+          <el-button v-action="'country_tax'" @click="openTax"><el-icon><Setting /></el-icon> {{ t('otbPlan.salesTarget.btnCountryTax') }}</el-button>
+          <el-button v-action="'confirm'" type="success" :loading="acting" @click="confirmAll"><el-icon><Select /></el-icon> {{ t('otbPlan.common.confirm') }}</el-button>
+          <el-button v-action="'gen_total'" type="warning" :loading="acting" @click="generateTotal"><el-icon><Promotion /></el-icon> {{ t('otbPlan.salesTarget.btnGenTotal') }}</el-button>
         </div>
         <div class="table-toolbar-right">
           <span class="legend-tag legend-untaxed">{{ t('otbPlan.salesTarget.legendUntaxed') }}</span>
@@ -105,7 +105,7 @@
       </el-upload>
       <template #footer>
         <el-button @click="importVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="importing" @click="submitImport">{{ t('otbPlan.common.startImport') }}</el-button>
+        <el-button v-action="'start_import'" type="primary" :loading="importing" @click="submitImport">{{ t('otbPlan.common.startImport') }}</el-button>
       </template>
     </el-dialog>
 

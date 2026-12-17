@@ -37,12 +37,12 @@
         </div>
         <div class="search-card-actions">
           <el-button @click="resetFilters"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
-          <el-button type="primary" @click="onSearch"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+          <el-button v-action="'query'" type="primary" @click="onSearch"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
         </div>
       </div>
 
       <div class="toolbar">
-        <el-button type="success" @click="openCreate"><el-icon><Plus /></el-icon> {{ L.create }}</el-button>
+        <el-button v-action="'create'" type="success" @click="openCreate"><el-icon><Plus /></el-icon> {{ L.create }}</el-button>
         <span class="toolbar-right">{{ t('common.total', { n: total }) }}</span>
       </div>
 
@@ -155,7 +155,7 @@
       </el-form>
       <template #footer>
         <el-button @click="formVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="submitForm">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="submitForm">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 

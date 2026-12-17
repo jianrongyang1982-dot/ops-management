@@ -27,6 +27,7 @@ export const ar = {
     yes: 'نعم',
     saved: 'تم الحفظ',
     deleted: 'تم الحذف',
+    selectAll: 'تحديد الكل',
   },
   login: {
     welcomeTitle: 'مرحبًا بكم في تسجيل الدخول',
@@ -78,12 +79,12 @@ export const ar = {
     sessionExpired: 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى',
   },
   otb: {
-    group: 'OTB وإعادة التوريد',
+    group: 'إعادة التوريد',
     dashboard: 'لوحة OTB',
     category: 'مزيج مبيعات الفئة',
-    brand: 'ملخص العلامة التجارية',
+    brandTitle: 'هدف مبيعات الفئة XB',
     brandCategory: 'علاقة العلامة بالفئة',
-    replenishment: 'توريد الأصناف',
+    replenishment: 'طلب وتوريد الأصناف',
     salesCurve: 'منحنى المبيعات الشهري',
   },
   performance: {

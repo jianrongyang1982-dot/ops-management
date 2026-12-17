@@ -35,6 +35,16 @@ class RoleMenusIn(BaseModel):
     menu_codes: List[str] = Field(default_factory=list)
 
 
+class RoleMenuActionItem(BaseModel):
+    menu_code: str
+    action_code: str
+
+
+class RoleMenuActionsIn(BaseModel):
+    role_code: str
+    items: List[RoleMenuActionItem] = Field(default_factory=list)
+
+
 class UserRolesIn(BaseModel):
     usercode: str
     role_codes: List[str] = Field(default_factory=list)
@@ -166,6 +176,54 @@ def api_save_role_menus(payload: RoleMenusIn, current_user: dict = Depends(get_c
     try:
         _require_admin(current_user)
         return svc.save_role_menus(payload.role_code, payload.menu_codes)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+# ---------------------------------------------------------------------------
+# 按钮 / 功能（动作）权限
+# ---------------------------------------------------------------------------
+
+@router.get("/actions-catalog")
+def api_actions_catalog(current_user: dict = Depends(get_current_user)):
+    """动作目录。
+
+    - items：全部动作定义（code/name/name_en），供前端按编码取标签；
+    - map：{menu_code: [action_code...]}，每个菜单实际拥有的按钮集合。
+    """
+    return {"items": svc.ACTION_DEFS, "map": svc.menu_actions_map()}
+
+
+@router.get("/my-action-permissions")
+def api_my_action_permissions(current_user: dict = Depends(get_current_user)):
+    """当前用户的动作权限：{is_super, actions:{menu_code:[action...]}}。"""
+    try:
+        return svc.user_action_permissions(_uc(current_user))
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.get("/role-menu-actions")
+def api_role_menu_actions(role_code: str, current_user: dict = Depends(get_current_user)):
+    try:
+        _require_admin(current_user)
+        return {"items": svc.role_menu_actions(role_code)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.post("/role-menu-actions")
+def api_save_role_menu_actions(payload: RoleMenuActionsIn,
+                               current_user: dict = Depends(get_current_user)):
+    try:
+        _require_admin(current_user)
+        return svc.save_role_menu_actions(
+            payload.role_code, [it.model_dump() for it in payload.items]
+        )
     except HTTPException:
         raise
     except Exception as exc:

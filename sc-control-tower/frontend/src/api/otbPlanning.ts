@@ -54,6 +54,14 @@ export const otbPlanningApi = {
   fiscalCreate: (data: Record<string, any>) => api.post(`${BASE}/fiscal`, { data }),
   fiscalUpdate: (id: number, data: Record<string, any>) => api.put(`${BASE}/fiscal/${id}`, { data }),
 
+  // 品牌季节设定（品牌 × 财年 × 季节标注 + 起止日期）
+  brandSeasonBrands: () => api.get(`${BASE}/brand-season/brands`),
+  brandSeasonList: (fiscalYear = '', brandCode = '') =>
+    api.get(`${BASE}/brand-season/list`, { params: { fiscalYear, brandCode } }),
+  brandSeasonCreate: (data: Record<string, any>) => api.post(`${BASE}/brand-season`, { data }),
+  brandSeasonUpdate: (id: number, data: Record<string, any>) => api.put(`${BASE}/brand-season/${id}`, { data }),
+  brandSeasonDelete: (id: number) => api.delete(`${BASE}/brand-season/${id}`),
+
   // 4 品类人员
   ownerUsers: (keyword = '') => api.get(`${BASE}/owner/users`, { params: { keyword } }),
   ownerPositions: (usercode: string) => api.get(`${BASE}/owner/positions`, { params: { usercode } }),
@@ -62,7 +70,7 @@ export const otbPlanningApi = {
     api.post(`${BASE}/owner/save`, payload),
 
   // 5 商品企划
-  planList: (fiscalYear: string, buCode = '', brand = '') => api.get(`${BASE}/plan/list`, { params: { fiscalYear, buCode, brand } }),
+  planList: (fiscalYear: string, buCode = '', brand = '', season = '') => api.get(`${BASE}/plan/list`, { params: { fiscalYear, buCode, brand, season } }),
   planAutoPreview: (fiscalYear: string, buCode = '') =>
     api.get(`${BASE}/plan/auto-preview`, { params: { fiscalYear, buCode } }),
   planAutoGenerate: (fiscalYear: string, buCode: string) =>
@@ -132,6 +140,18 @@ export const otbPlanningApi = {
   salesSplitExport: (fiscalYear: string, buCode: string) =>
     api.get(`${BASE}/sales-split/export`, { params: { fiscalYear, buCode }, responseType: 'blob' }),
 
+  // 8b 销售分解 · 季节模型（任意 N 季，按品牌季节设定动态列；旧 q1~q4 列后端双写兼容）
+  salesSplitSeasonLines: (fiscalYear: string, buCode: string) =>
+    api.get(`${BASE}/sales-split/season/lines`, { params: { fiscalYear, buCode } }),
+  salesSplitSeasonInit: (fiscalYear: string, buCode: string) =>
+    api.post(`${BASE}/sales-split/season/init`, { fiscalYear, buCode }),
+  salesSplitSeasonCell: (fiscalYear: string, buCode: string, lineId: number, seasonCode: string, share: number) =>
+    api.post(`${BASE}/sales-split/season/cell`, { fiscalYear, buCode, extra: { lineId, seasonCode, share } }),
+  salesSplitSeasonConfirm: (fiscalYear: string, buCode: string, seasonCode: string) =>
+    api.post(`${BASE}/sales-split/season/confirm`, { fiscalYear, buCode, extra: { seasonCode } }),
+  salesSplitSeasonUnconfirm: (fiscalYear: string, buCode: string, seasonCode: string) =>
+    api.post(`${BASE}/sales-split/season/unconfirm`, { fiscalYear, buCode, extra: { seasonCode } }),
+
   // 9 采购分解
   purchaseTable: (table: 'a' | 'b' | 'c', fiscalYear: string, buCode: string) =>
     api.get(`${BASE}/purchase-split/table-${table}`, { params: { fiscalYear, buCode } }),
@@ -151,6 +171,20 @@ export const otbPlanningApi = {
     api.post(`${BASE}/purchase-split/allocate`, { fiscalYear, buCode, extra: { categoryid, q } }),
   purchaseExport: (fiscalYear: string, buCode: string, table: string) =>
     api.get(`${BASE}/purchase-split/export`, { params: { fiscalYear, buCode, table }, responseType: 'blob' }),
+
+  // 9b 采购分解 · 季节模型（任意 N 季动态列；一次返回 A/B/C 三表 + 季节清单 + 销售门禁）
+  purchaseSeasonAll: (fiscalYear: string, buCode: string) =>
+    api.get(`${BASE}/purchase-split/season/all`, { params: { fiscalYear, buCode } }),
+  purchaseSeasonInit: (fiscalYear: string, buCode: string) =>
+    api.post(`${BASE}/purchase-split/season/init`, { fiscalYear, buCode }),
+  purchaseSeasonCell: (fiscalYear: string, buCode: string, lineId: number, seasonCode: string, ratio: number) =>
+    api.post(`${BASE}/purchase-split/season/cell`, { fiscalYear, buCode, extra: { lineId, seasonCode, ratio } }),
+  purchaseSeasonConfirmPart: (fiscalYear: string, buCode: string, seasonCode: string, part: 'new' | 'old') =>
+    api.post(`${BASE}/purchase-split/season/confirm-part`, { fiscalYear, buCode, extra: { seasonCode, part } }),
+  purchaseSeasonUnconfirmPart: (fiscalYear: string, buCode: string, seasonCode: string, part: 'new' | 'old') =>
+    api.post(`${BASE}/purchase-split/season/unconfirm-part`, { fiscalYear, buCode, extra: { seasonCode, part } }),
+  purchaseSeasonAllocate: (fiscalYear: string, buCode: string, categoryid: string, seasonCode: string) =>
+    api.post(`${BASE}/purchase-split/season/allocate`, { fiscalYear, buCode, extra: { categoryid, seasonCode } }),
 
   // 10 品类规划
   categoryPlanState: (fiscalYear: string, buCode: string, categoryId: string) =>

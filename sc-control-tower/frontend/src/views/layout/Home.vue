@@ -260,6 +260,7 @@ import { setLocale, currentLocale } from '../../i18n'
 import { MENU_ITEM_AR, MENU_GROUP_AR } from '../../i18n/menuAr'
 import { useAppStore } from '../../stores/app'
 import { useUserStore } from '../../stores/user'
+import { useMenuStore } from '../../stores/menu'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -301,6 +302,27 @@ function flattenLeaves(nodes: any[]): any[] {
 }
 const currentGroupLeaves = computed(() => flattenLeaves(currentGroupMenus.value))
 
+/** 递归查找节点下（任意深度）匹配 path 的菜单，返回 {menu,parent,group} */
+function findInNode(node, path, parent, group) {
+  for (const c of (node.children || [])) {
+    if (c.path === path) return { menu: c, parent: node, group }
+    const deep = findInNode(c, path, node, group)
+    if (deep) return deep
+  }
+  return null
+}
+/** 在整棵菜单树（含多级子菜单）中按 path 定位 */
+function findMenuInTree(path) {
+  for (const g of allMenuGroups.value) {
+    for (const root of (g.menus || [])) {
+      if (root.path === path) return { menu: root, parent: null, group: g }
+      const deep = findInNode(root, path, root, g)
+      if (deep) return deep
+    }
+  }
+  return null
+}
+
 // 顶部进度条：切换页面时的简易加载动画
 function runProgress() {
   if (!ui.value.showProgress) return
@@ -326,6 +348,10 @@ function goPage(path: string) {
   if (!path) return
   const next = path.startsWith('/') ? path : '/' + path
   if (next === activePath.value) return
+  // 记住进入「界面风格设置」前的页面，供设置页「返回」使用
+  if (next.includes('system/settings') && activePath.value !== next) {
+    try { sessionStorage.setItem('settingsReturnPath', activePath.value) } catch { /* ignore */ }
+  }
   activePath.value = next
   activeParams.value = viewParams(next)
   appStore.setActivePath(next)
@@ -421,8 +447,8 @@ async function loadMenus() {
     openGroups.value = menuGroups.value.map((g) => g.code + '-group')
     // 混合/双列布局默认激活分组：当前页面所在分组，否则第一个
     if (!activeGroup.value || !allMenuGroups.value.some((g) => g.code === activeGroup.value)) {
-      const hit = groups.find((g) => (g.menus || []).some((m) => m.path === activePath.value))
-      activeGroup.value = (hit || groups[0])?.code || ''
+      const hit = findMenuInTree(activePath.value)
+      activeGroup.value = hit ? hit.group.code : (groups[0]?.code || '')
     }
     syncGroupByRoute()
   } catch (e) {
@@ -435,35 +461,31 @@ async function loadMenus() {
 }
 
 const currentGroup = computed(() => {
-  for (const g of menuGroups.value) if (g.menus.some((m) => m.path === activePath.value)) return groupName(g)
-  return ''
+  const hit = findMenuInTree(activePath.value)
+  return hit ? groupName(hit.group) : ''
 })
 /** 当前页面所属的父文件夹名（三级面包屑用） */
 const currentParent = computed(() => {
-  for (const g of allMenuGroups.value) {
-    for (const root of (g.menus || [])) {
-      if (root.children && root.children.some((c) => c.path === activePath.value)) return menuName(root)
-    }
-  }
-  return ''
+  const hit = findMenuInTree(activePath.value)
+  return hit && hit.parent ? menuName(hit.parent) : ''
 })
 
 // 混合/双列布局：根据当前页面同步激活分组
 function syncGroupByRoute() {
-  const hit = allMenuGroups.value.find((g) => (g.menus || []).some((m) => m.path === activePath.value))
-  if (hit) activeGroup.value = hit.code
+  const hit = findMenuInTree(activePath.value)
+  if (hit) activeGroup.value = hit.group.code
 }
-// 点击顶部分组：切换激活分组并跳到该分组第一个菜单
+// 点击顶部分组：切换激活分组并跳到该分组第一个叶子页面
 function onMixGroupClick(g) {
   activeGroup.value = g.code
-  const first = (g.menus || [])[0]
+  const first = flattenLeaves(g.menus || [])[0]
   if (first) goPage(first.path)
 }
 
 function onSearch() {
   const k = searchKey.value.trim().toLowerCase()
   if (!k) return
-  const all = [...flatMenus.value, ...menuGroups.value.flatMap((g) => g.menus)]
+  const all = allMenuGroups.value.flatMap((g) => flattenLeaves(g.menus || []))
   const hit = all.find((m) => (m.name || '').toLowerCase().includes(k) || (m.name_en || '').toLowerCase().includes(k) || (m.path || '').toLowerCase().includes(k))
   if (hit) goPage(hit.path)
   else ElMessage.warning(t('home.noMenuFound'))
@@ -486,12 +508,10 @@ function toggleTheme() {
 // 路径 -> 标题（标签与页头共用）
 function titleOf(path) {
   if (path === HOME_PATH) return t('home.homeTab')
-  if (path.includes('performance/coefficients')) return t('performance.coefficient')
-  if (path.includes('performance/employee')) return t('performance.employee')
   if (path.includes('otb/dashboard')) return t('otb.dashboard')
   if (path.includes('otb/category')) return t('otb.category')
   if (path.includes('otb/brand-category')) return t('otb.brandCategory')
-  if (path.includes('otb/brand')) return t('otb.brand')
+  if (path.includes('otb/brand')) return t('otb.brandTitle')
   if (path.includes('otb/sales-curve')) return t('otb.salesCurve')
   if (path.includes('otb/replenishment')) return t('otb.replenishment')
   if (path.includes('bu/definition')) return t('bu.definition')
@@ -507,12 +527,14 @@ function titleOf(path) {
   if (path.includes('system/operation-log')) return t('sys.operationLog')
   if (path.includes('system/change-password')) return t('sys.changePwd')
   if (path.includes('system/permission')) return t('perm.title')
+  if (path.includes('system/settings')) return t('settings.title')
   if (path.includes('notice/publish')) return t('notice.publish')
   if (path.includes('notice/manage')) return t('notice.manage')
   if (path.includes('notice/list')) return t('notice.list')
   if (path.includes('dashboard')) return t('home.dashboard')
   for (const m of flatMenus.value) if (m.path === path) return menuName(m)
-  for (const g of menuGroups.value) for (const m of g.menus) if (m.path === path) return menuName(m)
+  const hit = findMenuInTree(path)
+  if (hit) return menuName(hit.menu)
   return t('home.containerTracking')
 }
 const pageTitle = computed(() => titleOf(activePath.value))
@@ -691,6 +713,7 @@ onMounted(() => {
     })
   }
   loadMenus(); loadFavorites(); pollMessages()
+  useMenuStore().loadActionPermissions()
   msgTimer = setInterval(pollMessages, 60000)
   initActivePath()
   window.addEventListener('app:navigate', onNavigateEvent)

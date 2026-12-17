@@ -13,21 +13,20 @@ import ContainerQuery from '../views/container/ContainerQuery.vue'
 import AirTracking from '../views/container/AirTracking.vue'
 import AirQuery from '../views/container/AirQuery.vue'
 import Dashboard from '../views/dashboard/Dashboard.vue'
-import PerformanceCoefficient from '../views/performance/PerformanceCoefficient.vue'
-import PerformanceEmployee from '../views/performance/PerformanceEmployee.vue'
 import OtbDashboard from '../views/otb/OtbDashboard.vue'
 import OtbCategory from '../views/otb/OtbCategory.vue'
 import OtbBrand from '../views/otb/OtbBrand.vue'
 import OtbBrandCategory from '../views/otb/OtbBrandCategory.vue'
 import OtbSalesCurve from '../views/otb/OtbSalesCurve.vue'
 import OtbReplenishment from '../views/otb/OtbReplenishment.vue'
+import OtbProductShipment from '../views/otb/OtbProductShipment.vue'
 import BuDefinition from '../views/otb/BuDefinition.vue'
 import BuBrandRelation from '../views/otb/BuBrandRelation.vue'
-import MmsOtbTarget from '../views/otb/MmsOtbTarget.vue'
 import OtbShop from '../views/otb/planning/OtbShop.vue'
 import OtbCurrencyExchangeRate from '../views/otb/planning/OtbCurrencyExchangeRate.vue'
 import OtbCountryTax from '../views/otb/planning/OtbCountryTax.vue'
 import OtbBusinessFiscalYear from '../views/otb/planning/OtbBusinessFiscalYear.vue'
+import OtbBrandSeason from '../views/otb/planning/OtbBrandSeason.vue'
 import OtbCategoryOwner from '../views/otb/planning/OtbCategoryOwner.vue'
 import OtbMerchandisePlan from '../views/otb/planning/OtbMerchandisePlan.vue'
 import OtbParamSetting from '../views/otb/planning/OtbParamSetting.vue'
@@ -57,7 +56,6 @@ import AttachmentManager from '../views/system/AttachmentManager.vue'
 import SystemOperationLog from '../views/system/SystemOperationLog.vue'
 import SystemLogManage from '../views/system/SystemLogManage.vue'
 import SystemAnnouncement from '../views/system/SystemAnnouncement.vue'
-import SystemApiManage from '../views/system/SystemApiManage.vue'
 import SystemSettings from '../views/system/SystemSettings.vue'
 import FeituoQueryLog from '../views/system/FeituoQueryLog.vue'
 import OceanQueryLog from '../views/system/OceanQueryLog.vue'
@@ -71,9 +69,22 @@ import MasterCategory from '../views/master/MasterCategory.vue'
 import MasterBrand from '../views/master/MasterBrand.vue'
 import MasterGoods from '../views/master/MasterGoods.vue'
 import MasterPlace from '../views/master/MasterPlace.vue'
+import MasterVender from '../views/master/MasterVender.vue'
+import MasterGoodsShop from '../views/master/MasterGoodsShop.vue'
 import PurchaseOrderQuery from '../views/order/PurchaseOrderQuery.vue'
 import DeliveryCheck from '../views/order/DeliveryCheck.vue'
 import RationDiff from '../views/order/RationDiff.vue'
+// 仓库计效（物流绩效）
+import WhPositionGrade from '../views/whperf/PositionGrade.vue'
+import WhPositionCoefficient from '../views/whperf/PositionCoefficient.vue'
+import WhBuWarehouse from '../views/whperf/BuWarehouse.vue'
+import WhEmployeeGrade from '../views/whperf/EmployeeGrade.vue'
+import WhTeam from '../views/whperf/Team.vue'
+import WhMonthPool from '../views/whperf/MonthPool.vue'
+import WhAttendance from '../views/whperf/Attendance.vue'
+import WhWorkload from '../views/whperf/Workload.vue'
+import WhPayrollCalc from '../views/whperf/PayrollCalc.vue'
+import WhPending from '../views/whperf/WhperfPending.vue'
 
 /** 首页路径常量（多处复用，避免散落字符串）；同时决定登录后地址栏固定值 #/page */
 export const HOME_PATH = '/page'
@@ -89,10 +100,6 @@ export const VIEW_MAP: Record<string, any> = {
   '/container/air-query': AirQuery,
   '/container/dashboard': Dashboard,
 
-  // 绩效
-  '/performance/coefficients': PerformanceCoefficient,
-  '/performance/employee': PerformanceEmployee,
-
   // OTB
   '/otb/dashboard': OtbDashboard,
   '/otb/category': OtbCategory,
@@ -100,13 +107,14 @@ export const VIEW_MAP: Record<string, any> = {
   '/otb/brand-category': OtbBrandCategory,
   '/otb/sales-curve': OtbSalesCurve,
   '/otb/replenishment': OtbReplenishment,
-  '/otb/mms-target': MmsOtbTarget,
+  '/otb/product-shipment': OtbProductShipment,
 
   // OTB 编制 · 基础设定
   '/otb/otb_shop': OtbShop,
   '/otb/otb_currencyExchangeRate': OtbCurrencyExchangeRate,
   '/otb/otb_country_tax': OtbCountryTax,
   '/otb/otb_business_fiscal_year': OtbBusinessFiscalYear,
+  '/otb/otb_brand_season': OtbBrandSeason,
   '/otb/otb_category_owner': OtbCategoryOwner,
   '/otb/otb_merchandise_plan': OtbMerchandisePlan,
   '/otb/otb_category_price_band': OtbCategoryPriceBand,
@@ -140,6 +148,8 @@ export const VIEW_MAP: Record<string, any> = {
   '/master/brand': MasterBrand,
   '/master/goods': MasterGoods,
   '/master/place': MasterPlace,
+  '/master/vender': MasterVender,
+  '/master/goods-shop': MasterGoodsShop,
 
   // 库存（由报表迁出）
   '/inventory/inventory': ReportQuery,
@@ -175,7 +185,6 @@ export const VIEW_MAP: Record<string, any> = {
   '/system/operation-log': SystemOperationLog,
   '/system/log-manage': SystemLogManage,
   '/system/announcement': SystemAnnouncement,
-  '/system/api-manage': SystemApiManage,
   '/system/settings': SystemSettings,
   '/system/change-password': SystemChangePassword,
   '/system/permission': SystemPermission,
@@ -188,6 +197,21 @@ export const VIEW_MAP: Record<string, any> = {
   '/system/ocean-query-log': OceanQueryLog,
   '/system/air-query-log': AirQueryLog,
   '/system/feituo-query-log': FeituoQueryLog,
+
+  // 仓库计效（物流绩效）
+  '/whperf/position-grade': WhPositionGrade,
+  '/whperf/position-coefficient': WhPositionCoefficient,
+  '/whperf/bu-warehouse': WhBuWarehouse,
+  '/whperf/employee-grade': WhEmployeeGrade,
+  '/whperf/team': WhTeam,
+  '/whperf/month-pool': WhMonthPool,
+  '/whperf/attendance': WhAttendance,
+  '/whperf/workload': WhWorkload,
+  '/whperf/payroll-calc': WhPayrollCalc,
+  '/whperf/payroll-confirm': WhPending,
+  '/whperf/payroll-detail': WhPending,
+  '/whperf/summary': WhPending,
+  '/whperf/audit': WhPending,
 }
 
 /**

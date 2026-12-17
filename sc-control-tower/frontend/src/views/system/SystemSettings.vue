@@ -115,6 +115,7 @@
     </div>
 
     <div class="settings-footer">
+      <el-button class="footer-back" @click="exitSettings"><el-icon><Back /></el-icon> {{ t('settings.back') }}</el-button>
       <el-button @click="resetSettings"><el-icon><RefreshRight /></el-icon> {{ t('settings.reset') }}</el-button>
       <el-button type="primary" :loading="saving" @click="save"><el-icon><Check /></el-icon> {{ t('settings.save') }}</el-button>
     </div>
@@ -125,8 +126,10 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { InfoFilled, CircleCheckFilled, Check, RefreshRight } from '@element-plus/icons-vue'
+import { InfoFilled, CircleCheckFilled, Check, RefreshRight, Back } from '@element-plus/icons-vue'
 import { useAppStore, type UiSettings } from '../../stores/app'
+import { navigate } from '../../utils/navigate'
+import { HOME_PATH } from '../../utils/views'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -205,6 +208,13 @@ function save() {
   }
 }
 
+/** 返回进入设置前的页面；无记录则回首页 */
+function exitSettings() {
+  let back = ''
+  try { back = sessionStorage.getItem('settingsReturnPath') || '' } catch { back = '' }
+  navigate(back && !back.includes('system/settings') ? back : HOME_PATH)
+}
+
 onMounted(() => {
   form.value = { ...DEFAULT, ...appStore.settings }
   customColor.value = appStore.primaryColor
@@ -255,4 +265,5 @@ onMounted(() => {
 .switch-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid #ebeef5; border-radius: 4px; }
 .switch-item-label { font-size: 13px; color: #606266; }
 .settings-footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; padding: 16px; background: #fff; border-radius: 4px; }
+.settings-footer .footer-back { margin-right: auto; }
 </style>

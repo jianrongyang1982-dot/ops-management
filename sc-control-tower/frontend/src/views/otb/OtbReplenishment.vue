@@ -11,14 +11,14 @@
           style="width:190px" @keyup.enter="loadSubBrands" @clear="loadSubBrands">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-button type="primary" @click="loadSubBrands">{{ t('common.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadSubBrands">{{ t('common.search') }}</el-button>
         <el-divider direction="vertical" />
         <el-input v-model="itemKeyword" :placeholder="t('otb.replen.itemSearch')" clearable
           style="width:210px" @keyup.enter="loadItems" @clear="loadItems">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-button type="primary" @click="loadItems">{{ t('common.search') }}</el-button>
-        <el-button type="primary" :loading="savingMix" :disabled="!mixDirty" @click="saveMix">
+        <el-button v-action="'query'" type="primary" @click="loadItems">{{ t('common.search') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="savingMix" :disabled="!mixDirty" @click="saveMix">
           <el-icon><Check /></el-icon> {{ t('otb.replen.saveMix') }}
         </el-button>
         <span style="margin-left:auto" :class="['mix-check', mixSumValid ? 'ok' : 'bad']">

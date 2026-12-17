@@ -22,6 +22,11 @@ def execute(sql: str, params: tuple | dict = ()) -> int:
     return pool.execute(sql, params)
 
 
+def insert(sql: str, params: tuple | dict = ()) -> int:
+    """执行 INSERT 并返回新插入行的自增主键（lastrowid），而非受影响行数。"""
+    return pool.insert(sql, params)
+
+
 def executemany(sql: str, seq_params: List[tuple]) -> int:
     return pool.executemany(sql, seq_params)
 

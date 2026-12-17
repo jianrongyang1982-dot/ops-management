@@ -3,12 +3,12 @@
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-button type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.common.add') }}</el-button>
-          <el-button
+          <el-button v-action="'create'" type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.common.add') }}</el-button>
+          <el-button v-action="'sync'"
             type="success" :loading="syncing" :disabled="!canSync" @click="sync"
             :title="canSync ? '' : t('otbPlan.currency.syncTip')"
           ><el-icon><Refresh /></el-icon> {{ t('otbPlan.currency.sync') }}</el-button>
-          <el-button @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
+          <el-button v-action="'export'" @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
         </div>
         <div class="table-toolbar-right">
           <span class="muted">{{ t('otbPlan.currency.rateTip') }}</span>
@@ -59,7 +59,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

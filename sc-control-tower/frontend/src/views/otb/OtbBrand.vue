@@ -9,10 +9,10 @@
           <el-option v-for="b in buList" :key="b.bu_code" :label="b.label || b.bu_code" :value="b.bu_code" />
         </el-select>
         <el-input v-model="keyword" :placeholder="t('otb.brand.brandName')" clearable style="width:180px" @keyup.enter="loadData" />
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
         <el-button @click="keyword='';filterBu='';loadData()"><el-icon><RefreshLeft /></el-icon> {{ t('common.reset') }}</el-button>
-        <el-button type="warning" @click="openGenerate"><el-icon><Refresh /></el-icon> {{ t('otb.brand.genTitle') }}</el-button>
-        <el-button type="primary" :loading="savingMix" :disabled="!mixDirty" @click="batchSaveMix">
+        <el-button v-action="'generate'" type="warning" @click="openGenerate"><el-icon><Refresh /></el-icon> {{ t('otb.brand.genTitle') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="savingMix" :disabled="!mixDirty" @click="batchSaveMix">
           <el-icon><Check /></el-icon> {{ t('otb.brand.batchSave') }}
         </el-button>
         <span :class="['mix-check', mixSumValid ? 'ok' : 'bad']" style="margin-left:auto">
@@ -83,7 +83,7 @@
       </div>
       <template #footer>
         <el-button @click="monthlyVisible=false">{{ t('otb.brand.close') }}</el-button>
-        <el-button type="primary" @click="openMixEdit">{{ t('otb.brand.editCurve') }}</el-button>
+        <el-button v-action="'edit_curve'" type="primary" @click="openMixEdit">{{ t('otb.brand.editCurve') }}</el-button>
       </template>
     </el-dialog>
 
@@ -100,7 +100,7 @@
       <div class="monthly-summary">{{ t('otb.brand.total') }}：<b :class="mixTotalValid ? 'ok' : 'bad'">{{ (mixTotal*100).toFixed(2) }}%</b></div>
       <template #footer>
         <el-button @click="mixVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="saveMix" :disabled="!mixTotalValid">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" @click="saveMix" :disabled="!mixTotalValid">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -116,7 +116,7 @@
       </el-form>
       <template #footer>
         <el-button @click="editVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="saveBrand">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" @click="saveBrand">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -133,7 +133,7 @@
         <el-select v-model="genBu" filterable :placeholder="t('otb.cat.pickBu')" style="width:180px">
           <el-option v-for="b in buList" :key="b.bu_code" :label="b.label || b.bu_code" :value="b.bu_code" />
         </el-select>
-        <el-button type="primary" :loading="genLoading" style="margin-left:16px" @click="doPreview">{{ t('otb.brand.preview') }}</el-button>
+        <el-button v-action="'preview'" type="primary" :loading="genLoading" style="margin-left:16px" @click="doPreview">{{ t('otb.brand.preview') }}</el-button>
       </div>
 
       <template v-if="genPreviewed">
@@ -162,7 +162,7 @@
 
       <template #footer>
         <el-button @click="genVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="genLoading" :disabled="!genPreviewed || !genBu || genData.over_limit" @click="confirmGenerate">{{ t('otb.brand.confirmGen') }}</el-button>
+        <el-button v-action="'confirm'" type="primary" :loading="genLoading" :disabled="!genPreviewed || !genBu || genData.over_limit" @click="confirmGenerate">{{ t('otb.brand.confirmGen') }}</el-button>
       </template>
     </el-dialog>
   </div>

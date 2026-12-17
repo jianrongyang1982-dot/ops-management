@@ -55,11 +55,11 @@
           {{ showMore ? t('order.lessConditions') : t('order.moreConditions') + (hiddenActiveCount ? ` (${hiddenActiveCount})` : '') }}
           <el-icon><ArrowUp v-if="showMore" /><ArrowDown v-else /></el-icon>
         </el-button>
-        <el-button link size="small" :loading="exportingAll" @click="exportAll">
+        <el-button v-action="'export'" link size="small" :loading="exportingAll" @click="exportAll">
           <el-icon><Download /></el-icon> {{ t('order.exportAll') }}
         </el-button>
         <el-button @click="resetForm"><el-icon><RefreshRight /></el-icon> {{ t('order.reset') }}</el-button>
-        <el-button type="primary" :loading="loading" @click="doQuery(true)">
+        <el-button v-action="'query'" type="primary" :loading="loading" @click="doQuery(true)">
           <el-icon><Search /></el-icon> {{ t('order.search') }}
         </el-button>
       </div>
@@ -78,7 +78,7 @@
           </span>
         </div>
         <div class="table-toolbar-right">
-          <el-button link size="small" :loading="exporting" @click="exportCsv">
+          <el-button v-action="'export'" link size="small" :loading="exporting" @click="exportCsv">
             <el-icon><Download /></el-icon> {{ t('order.exportCurrent') }}
           </el-button>
           <!-- 列设置：显隐 + 拖拽排序，按 TAB 独立配置 -->

@@ -3,7 +3,7 @@
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-button type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.fiscal.addFiscal') }}</el-button>
+          <el-button v-action="'create'" type="primary" @click="openCreate"><el-icon><Plus /></el-icon> {{ t('otbPlan.fiscal.addFiscal') }}</el-button>
           <el-button :loading="loading" @click="loadData"><el-icon><Refresh /></el-icon> {{ t('otbPlan.common.refresh') }}</el-button>
         </div>
         <div class="table-toolbar-right">
@@ -59,7 +59,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="save">{{ t('otbPlan.common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

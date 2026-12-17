@@ -34,7 +34,7 @@
               action="#" :show-file-list="false" :http-request="doUpload"
               accept=".xlsx,.xlsm,.xls"
             >
-              <el-button type="primary" plain :loading="importing">
+              <el-button v-action="'upload'" type="primary" plain :loading="importing">
                 <el-icon><Upload /></el-icon> {{ t('deliveryCheck.upload') }}
               </el-button>
             </el-upload>
@@ -44,7 +44,7 @@
       <div class="search-card-actions">
         <span class="dc-tip">{{ t('deliveryCheck.uploadTip') }}</span>
         <el-button @click="resetAll"><el-icon><RefreshRight /></el-icon> {{ t('deliveryCheck.reset') }}</el-button>
-        <el-button type="primary" :loading="checking" :disabled="!canCheck" @click="doCheck">
+        <el-button v-action="'recheck'" type="primary" :loading="checking" :disabled="!canCheck" @click="doCheck">
           <el-icon><Search /></el-icon> {{ t('deliveryCheck.recheck') }}
         </el-button>
       </div>

@@ -30,7 +30,7 @@
       <div class="search-card-actions">
         <span class="rd-tip">{{ t('rationDiff.tip') }}</span>
         <el-button @click="onReset"><el-icon><RefreshRight /></el-icon> {{ t('rationDiff.reset') }}</el-button>
-        <el-button type="primary" :loading="loading" @click="onSearch">
+        <el-button v-action="'query'" type="primary" :loading="loading" @click="onSearch">
           <el-icon><Search /></el-icon> {{ t('rationDiff.search') }}
         </el-button>
       </div>

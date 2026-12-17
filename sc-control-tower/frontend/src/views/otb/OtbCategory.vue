@@ -9,9 +9,9 @@
           <el-option v-for="b in buList" :key="b.bu_code" :label="b.label || b.bu_code" :value="b.bu_code" />
         </el-select>
         <el-input v-model="keyword" :placeholder="t('otb.cat.search')" clearable style="width:180px" />
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
-        <el-button type="success" @click="openGenerate"><el-icon><Plus /></el-icon> {{ t('otb.cat.addCategory') }}</el-button>
-        <el-button type="primary" :loading="saving" :disabled="!dirty" @click="batchSave">
+        <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'create'" type="success" @click="openGenerate"><el-icon><Plus /></el-icon> {{ t('otb.cat.addCategory') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" :disabled="!dirty" @click="batchSave">
           <el-icon><Check /></el-icon> {{ t('otb.cat.batchSave') }}
         </el-button>
         <span :class="['mix-total', check.valid ? 'ok' : 'bad']" style="margin-left:auto">

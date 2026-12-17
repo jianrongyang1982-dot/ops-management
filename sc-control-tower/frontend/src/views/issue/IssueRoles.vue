@@ -6,7 +6,7 @@
           <el-input v-model="keyword" :placeholder="t('issue.postSearch')" clearable @keyup.enter="loadPosts" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="loadPosts"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+          <el-button v-action="'query'" type="primary" @click="loadPosts"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
         </el-form-item>
         <el-form-item class="role-tip-item">
           <el-alert :title="t('issue.roleTip')" type="info" :closable="false" />

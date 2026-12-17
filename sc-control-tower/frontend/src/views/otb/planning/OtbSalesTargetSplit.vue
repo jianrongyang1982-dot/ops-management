@@ -28,32 +28,40 @@
         </el-tag>
         <el-button :loading="loading" @click="loadData"><el-icon><Refresh /></el-icon> {{ t('otbPlan.common.refresh') }}</el-button>
         <el-button type="primary" :loading="acting" @click="init"><el-icon><MagicStick /></el-icon> {{ t('otbPlan.salesSplit.btnInit') }}</el-button>
-        <el-button @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
+        <el-button v-action="'export'" @click="exportData"><el-icon><Download /></el-icon> {{ t('otbPlan.common.export') }}</el-button>
       </div>
     </div>
 
-    <!-- 顶部 KPI 胶囊卡：年度合计 + Q1–Q4 总值 + 逐季确认 -->
-    <div class="otbkpis" v-if="rows.length">
+    <!-- 季节分解表未就绪提示 -->
+    <el-alert
+      v-if="loaded && !seasonsReady" type="warning" :closable="false" show-icon
+      class="sql-alert" :title="t('otbPlan.salesSplit.sqlHint')"
+    />
+
+    <!-- 顶部 KPI 胶囊卡：年度合计 + 逐季总值 + 逐季确认 -->
+    <div class="otbkpis" v-if="rows.length" :class="{ wrap: seasons.length > 4 }" :style="kpiStyle">
       <div class="otbkpi main">
         <span class="k">{{ t('otbPlan.salesSplit.kpiAnnual') }}</span>
         <span class="v">{{ fmt3(annualTotal) }}</span>
         <span class="u">{{ t('otbPlan.salesSplit.unit') }}</span>
       </div>
-      <div v-for="q in 4" :key="`kpi-${q}`" class="otbkpi qkpi" :class="{ done: qStatus[q - 1] === 'confirmed' }">
-        <span class="no">Q{{ q }}</span>
+      <div
+        v-for="s in seasons" :key="`kpi-${s.season_code}`" class="otbkpi qkpi"
+        :class="{ done: s.status === 'confirmed' }"
+      >
+        <span class="no">{{ s.season_code }}</span>
         <span class="k">{{ t('otbPlan.salesSplit.kpiQTotal') }}</span>
-        <span class="v">{{ fmt3(quarterTotalsView[q - 1]) }}</span>
+        <span class="v">{{ fmt3(seasonTotalsView(s.season_code)) }}</span>
         <span class="u">{{ t('otbPlan.salesSplit.unit') }}</span>
-        <el-tag size="small" :type="qStatus[q - 1] === 'confirmed' ? 'success' : 'info'" effect="plain">
-          {{ !quarterConfirm ? t('otbPlan.salesSplit.notEnabled') : (qStatus[q - 1] === 'confirmed' ? t('otbPlan.salesSplit.confirmed') : t('otbPlan.salesSplit.unconfirmed')) }}
+        <el-tag size="small" :type="s.status === 'confirmed' ? 'success' : 'info'" effect="plain">
+          {{ s.status === 'confirmed' ? t('otbPlan.salesSplit.confirmed') : t('otbPlan.salesSplit.unconfirmed') }}
         </el-tag>
-        <template v-if="quarterConfirm">
-          <el-button
-            v-if="qStatus[q - 1] !== 'confirmed'" size="small" type="primary" plain
-            :loading="actingQ === q" @click="confirmQuarter(q)">{{ t('otbPlan.salesSplit.confirmBtn') }}</el-button>
-          <el-button
-            v-else size="small" plain :loading="actingQ === q" @click="unconfirmQuarter(q)">{{ t('otbPlan.salesSplit.unconfirmBtn') }}</el-button>
-        </template>
+        <el-button v-action="'confirm'"
+          v-if="s.status !== 'confirmed'" size="small" type="primary" plain
+          :loading="actingQ === s.season_code" @click="confirmSeason(s)">{{ t('otbPlan.salesSplit.confirmBtn') }}</el-button>
+        <el-button v-action="'cancel_confirm'"
+          v-else size="small" plain
+          :loading="actingQ === s.season_code" @click="unconfirmSeason(s)">{{ t('otbPlan.salesSplit.unconfirmBtn') }}</el-button>
       </div>
     </div>
 
@@ -63,13 +71,16 @@
         <div class="pbar-ttl">{{ t('otbPlan.salesSplit.pbarTtl') }}</div>
         <div class="pbar-desc" v-html="t('otbPlan.salesSplit.pbarDesc')"></div>
       </div>
-      <!-- 季度切换条 -->
+      <!-- 季节切换条 -->
       <div class="qbar">
-        <button type="button" :class="{ act: chainQ === 0 }" @click="chainQ = 0">{{ t('otbPlan.salesSplit.fullYear') }}</button>
-        <button v-for="q in 4" :key="`qb-${q}`" type="button" :class="{ act: chainQ === q }" @click="chainQ = q">
-          Q{{ q }} · {{ QLABEL[q] }}
+        <button type="button" :class="{ act: chainSeason === '' }" @click="chainSeason = ''">{{ t('otbPlan.salesSplit.fullYear') }}</button>
+        <button
+          v-for="s in seasons" :key="`qb-${s.season_code}`" type="button"
+          :class="{ act: chainSeason === s.season_code }" @click="chainSeason = s.season_code"
+        >
+          {{ s.season_code }}<template v-if="s.months && s.months.length"> · {{ monthRangeLabel(s) }}</template>
         </button>
-        <span class="qbar-hint" v-if="chainQ === 0">{{ t('otbPlan.salesSplit.qHint') }}</span>
+        <span class="qbar-hint" v-if="chainSeason === ''">{{ t('otbPlan.salesSplit.qHint') }}</span>
       </div>
 
       <div class="table-flex">
@@ -87,19 +98,19 @@
             </template>
           </el-table-column>
 
-          <!-- 品类销售占比组 -->
+          <!-- 品类销售占比组（按季节动态列） -->
           <el-table-column :label="t('otbPlan.salesSplit.grpShare')" align="center" header-class-name="hdr-grp">
             <el-table-column
-              v-for="q in visibleQuarters" :key="`s-${q}`" :label="`Q${q}`"
-              width="112" align="right" :column-key="`share-${q}`" class-name="c-share"
+              v-for="s in visibleSeasons" :key="`s-${s.season_code}`" :label="s.season_code"
+              width="112" align="right" :column-key="`share|${s.season_code}`" class-name="c-share"
             >
-              <template #header><span class="hdr-q">Q{{ q }}</span></template>
+              <template #header><span class="hdr-q">{{ s.season_code }}</span></template>
               <template #default="{ row }">
                 <el-input-number
-                  :model-value="Number(row[`q${q}_share`] || 0)"
+                  :model-value="Number(row.seasons?.[s.season_code]?.share || 0)"
                   :controls="false" :precision="2" :min="0" :max="100" size="small" style="width: 100%"
-                  :disabled="chainQ === 0 || qStatus[q - 1] === 'confirmed'"
-                  @change="(v: number | undefined) => editShare(row, q, v)"
+                  :disabled="chainSeason === '' || s.status === 'confirmed'"
+                  @change="(v: number | undefined) => editShare(row, s.season_code, v)"
                 />
               </template>
             </el-table-column>
@@ -107,21 +118,21 @@
 
           <!-- 年度销售目标 -->
           <el-table-column :label="t('otbPlan.salesSplit.colAnnual')" width="146" align="right" column-key="annual" class-name="c-sum">
-            <template #default="{ row }"><b>{{ fmt3(row.annual_target) }}</b></template>
+            <template #default="{ row }"><b>{{ fmt3(rowAnnual(row)) }}</b></template>
           </el-table-column>
 
-          <!-- 每季分组：汇总值 + JAN/FEB/MAR -->
+          <!-- 每季分组：汇总值 + 该季实际月份列 -->
           <el-table-column
-            v-for="q in visibleQuarters" :key="`qg-${q}`" :label="`Q${q}`" align="center" header-class-name="hdr-qgrp"
+            v-for="s in visibleSeasons" :key="`qg-${s.season_code}`" :label="s.season_code" align="center" header-class-name="hdr-qgrp"
           >
-            <el-table-column :label="t('otbPlan.salesSplit.colSummary')" width="120" align="right" :column-key="`qv-${q}`" class-name="c-sum">
-              <template #default="{ row }">{{ fmt3(row[`q${q}`]) }}</template>
+            <el-table-column :label="t('otbPlan.salesSplit.colSummary')" width="120" align="right" :column-key="`qv|${s.season_code}`" class-name="c-sum">
+              <template #default="{ row }">{{ fmt3(row.seasons?.[s.season_code]?.amount) }}</template>
             </el-table-column>
             <el-table-column
-              v-for="(m, mi) in QUARTER_MONTHS[q]" :key="`m-${q}-${mi}`" :label="m"
-              width="102" align="right" :column-key="`m-${q}-${mi}`" class-name="c-sum"
+              v-for="(m, mi) in s.months" :key="`m-${s.season_code}-${mi}`" :label="monthName(m)"
+              width="102" align="right" :column-key="`m|${s.season_code}|${mi}`" class-name="c-sum"
             >
-              <template #default="{ row }">{{ fmt3(row[`q${q}m${mi + 1}`]) }}</template>
+              <template #default="{ row }">{{ fmt3((row.seasons?.[s.season_code]?.months || [])[mi]) }}</template>
             </el-table-column>
           </el-table-column>
         </el-table>
@@ -131,8 +142,11 @@
         <span><i class="chip chip-y"></i>{{ t('otbPlan.salesSplit.legendEditable') }}</span>
         <span><i class="chip chip-g"></i>{{ t('otbPlan.salesSplit.legendDerived') }}</span>
         <span class="muted">{{ t('otbPlan.salesSplit.perQuarter') }}</span>
-        <span v-for="q in 4" :key="`ls-${q}`" class="sum-item" :class="{ bad: Math.abs((shareSumView[q - 1] || 0) - 100) > 0.1 }">
-          Q{{ q }} {{ (shareSumView[q - 1] || 0).toFixed(2) }}%
+        <span
+          v-for="s in seasons" :key="`ls-${s.season_code}`" class="sum-item"
+          :class="{ bad: Math.abs((shareSumView(s.season_code) || 0) - 100) > 0.1 }"
+        >
+          {{ s.season_code }} {{ (shareSumView(s.season_code) || 0).toFixed(2) }}%
         </span>
       </div>
     </div>
@@ -145,7 +159,18 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Download, MagicStick } from '@element-plus/icons-vue'
 import { otbPlanningApi, downloadBlob } from '../../../api/otbPlanning'
-import { FISCAL_YEARS, QUARTER_MONTHS, fmt3 } from './shared'
+import { FISCAL_YEARS, MONTHS, fmt3 } from './shared'
+
+/** 季节定义（来自品牌季节设定；无配置时后端回退默认 Q1–Q4）。 */
+type Season = {
+  season_code: string
+  season_year?: string
+  start_date?: string | null
+  end_date?: string | null
+  months: number[]
+  seq: number
+  status?: string
+}
 
 const { t, locale } = useI18n()
 const fiscalYear = ref(FISCAL_YEARS[0])
@@ -155,18 +180,18 @@ const buList = ref<any[]>([])
 // 非中文界面（英文/阿语）品类优先显示英文名，中文界面显示中文名
 const useEn = computed(() => locale.value !== 'zhCN')
 const rows = ref<any[]>([])
-const shareSum = ref<number[]>([0, 0, 0, 0])
+const seasons = ref<Season[]>([])
+const seasonsReady = ref(false)
+const loaded = ref(false)
 const status = ref('none')
 const loading = ref(false)
 const acting = ref(false)
-const chainQ = ref(0) // 0=全年，1..4=单季
-const qStatus = ref<string[]>(['draft', 'draft', 'draft', 'draft'])
-const quarterTotals = ref<number[]>([0, 0, 0, 0])
-const quarterConfirm = ref(false)
-const actingQ = ref(0)
+const chainSeason = ref('') // ''=全年，否则为季节编码
+const actingQ = ref('')
+const shareSumMap = ref<Record<string, number>>({})
+const seasonTotalsMap = ref<Record<string, number>>({})
+const allConfirmed = ref(false)
 
-const QLABEL: Record<number, string> = { 1: 'JAN–MAR', 2: 'APR–JUN', 3: 'JUL–SEP', 4: 'OCT–DEC' }
-const visibleQuarters = computed<number[]>(() => (chainQ.value === 0 ? [1, 2, 3, 4] : [chainQ.value]))
 /** 品牌筛选：按品类行的品牌名（brand_name，来自品牌-品类关系）过滤 */
 const matchBrand = (r: any) => !filterBrand.value || String(r.brand_name || '') === filterBrand.value
 const brandOpts = computed(() => {
@@ -175,29 +200,57 @@ const brandOpts = computed(() => {
   return [...set].map((b) => ({ value: b, label: b }))
 })
 const visibleRows = computed(() => rows.value.filter(matchBrand))
-const annualTotal = computed(() => visibleRows.value.reduce((s, r) => s + Number(r.annual_target || 0), 0))
-/** 品牌筛选后按可见行重算各季销售总值（KPI 胶囊用） */
-const quarterTotalsView = computed(() => [1, 2, 3, 4].map(
-  (q) => visibleRows.value.reduce((s, r) => s + Number(r[`q${q}`] || 0), 0)))
-/** 品牌筛选后按可见行重算各季占比合计（图例/合计行展示；季度确认仍按整个 BU） */
-const shareSumView = computed(() => [1, 2, 3, 4].map(
-  (q) => visibleRows.value.reduce((s, r) => s + Number(r[`q${q}_share`] || 0), 0)))
+/** 当前展示的季节：全年=全部；单季=仅该季 */
+const visibleSeasons = computed<Season[]>(() => (
+  chainSeason.value === '' ? seasons.value : seasons.value.filter((s) => s.season_code === chainSeason.value)
+))
+/** 单行年度合计 = 各季金额之和（任意 N 季通用，避免后端 annual_target 只算前 4 季的口径偏差） */
+function rowAnnual(r: any): number {
+  return seasons.value.reduce((a, s) => a + Number(r.seasons?.[s.season_code]?.amount || 0), 0)
+}
+const annualTotal = computed(() => visibleRows.value.reduce((s, r) => s + rowAnnual(r), 0))
+/** 品牌筛选后按可见行重算某季销售总值（KPI 胶囊用） */
+function seasonTotalsView(code: string): number {
+  return visibleRows.value.reduce((s, r) => s + Number(r.seasons?.[code]?.amount || 0), 0)
+}
+/** 品牌筛选后按可见行重算某季占比合计（图例/合计行展示；季度确认仍走整个 BU 的 shareSumMap） */
+function shareSumView(code: string): number {
+  return visibleRows.value.reduce((s, r) => s + Number(r.seasons?.[code]?.share || 0), 0)
+}
+/** KPI 网格列：≤4 季一行均分，>4 季交由 .wrap 自动换行 */
+const kpiStyle = computed(() => {
+  const n = Math.max(seasons.value.length, 1)
+  if (n > 4) return {}
+  return { gridTemplateColumns: `minmax(210px, auto) repeat(${n}, minmax(0, 1fr))` }
+})
+function monthName(m: number): string {
+  return MONTHS[m - 1] || `M${m}`
+}
+function monthRangeLabel(s: Season): string {
+  const ms = s.months || []
+  if (!ms.length) return ''
+  return `${monthName(ms[0])}–${monthName(ms[ms.length - 1])}`
+}
 
 function sumBy(fn: (r: any) => number) {
   return visibleRows.value.reduce((s, r) => s + Number(fn(r) || 0), 0)
 }
 
 async function loadData() {
-  if (!buCode.value) { rows.value = []; return }
+  loaded.value = true
+  if (!buCode.value) { rows.value = []; seasons.value = []; return }
   loading.value = true
   try {
-    const res = await otbPlanningApi.salesSplitLines(fiscalYear.value, buCode.value)
+    const res = await otbPlanningApi.salesSplitSeasonLines(fiscalYear.value, buCode.value)
+    seasonsReady.value = !!res.ready
+    seasons.value = res.seasons || []
     rows.value = res.items || []
-    shareSum.value = res.shareSum || [0, 0, 0, 0]
-    status.value = res.status || 'none'
-    qStatus.value = res.qStatus || ['draft', 'draft', 'draft', 'draft']
-    quarterTotals.value = res.quarterTotals || [0, 0, 0, 0]
-    quarterConfirm.value = !!res.quarterConfirm
+    shareSumMap.value = res.shareSum || {}
+    seasonTotalsMap.value = res.seasonTotals || {}
+    allConfirmed.value = !!res.allConfirmed
+    status.value = allConfirmed.value ? 'confirmed' : (rows.value.length ? 'draft' : 'none')
+    // 切换 BU/财年后若当前单季已不存在，回到全年视图
+    if (chainSeason.value && !seasons.value.some((s) => s.season_code === chainSeason.value)) chainSeason.value = ''
   } finally { loading.value = false }
 }
 
@@ -205,42 +258,53 @@ async function init() {
   if (!buCode.value) { ElMessage.warning(t('otbPlan.salesSplit.msgBu')); return }
   acting.value = true
   try {
-    const res = await otbPlanningApi.salesSplitInit(fiscalYear.value, buCode.value)
+    const res = await otbPlanningApi.salesSplitSeasonInit(fiscalYear.value, buCode.value)
     ElMessage.success(t('otbPlan.salesSplit.initOk', { n: res.lines }))
+    const prot = (res && res.protected) || []
+    if (prot.length) ElMessage.info(t('otbPlan.salesSplit.initProtected', { seasons: prot.join(', ') }))
+    chainSeason.value = ''
     await loadData()
   } finally { acting.value = false }
 }
 
-async function editShare(row: any, q: number, value: number | undefined) {
+async function editShare(row: any, seasonCode: string, value: number | undefined) {
   if (value === undefined || value === null) return
-  await otbPlanningApi.cell({ id: row.id, field: `sales.q${q}_share`, value })
-  await loadData()
+  try {
+    await otbPlanningApi.salesSplitSeasonCell(fiscalYear.value, buCode.value, row.id, seasonCode, value)
+    await loadData()
+  } catch { /* 拦截器已提示 */ }
 }
 
-/** 按季确认：校验该季占比合计 100% 后确认，采购分解该季度随即可编辑。 */
-async function confirmQuarter(q: number) {
+/** 按季确认：校验该季（整个 BU）占比合计 100% 后确认，采购分解该季随即可编辑。 */
+async function confirmSeason(s: Season) {
   if (!rows.value.length) { ElMessage.warning(t('otbPlan.salesSplit.msgNeedInit')); return }
-  const v = shareSum.value[q - 1] || 0
-  if (Math.abs(v - 100) > 0.1) { ElMessage.warning(t('otbPlan.salesSplit.shareWarn', { q, v: v.toFixed(2) })); return }
-  actingQ.value = q
+  const v = Number(shareSumMap.value[s.season_code] || 0)
+  if (Math.abs(v - 100) > 0.1) {
+    ElMessage.warning(t('otbPlan.salesSplit.seasonShareWarn', { s: s.season_code, v: v.toFixed(2) }))
+    return
+  }
+  actingQ.value = s.season_code
   try {
-    await otbPlanningApi.salesSplitConfirmQuarter(fiscalYear.value, buCode.value, q)
-    ElMessage.success(t('otbPlan.salesSplit.confirmQOk', { q }))
+    await otbPlanningApi.salesSplitSeasonConfirm(fiscalYear.value, buCode.value, s.season_code)
+    ElMessage.success(t('otbPlan.salesSplit.confirmSeasonOk', { s: s.season_code }))
     await loadData()
-  } catch { /* 拦截器已提示 */ } finally { actingQ.value = 0 }
+  } catch { /* 拦截器已提示 */ } finally { actingQ.value = '' }
 }
 
 /** 取消某季确认：置回草稿并放开该季占比编辑。 */
-async function unconfirmQuarter(q: number) {
+async function unconfirmSeason(s: Season) {
   try {
-    await ElMessageBox.confirm(t('otbPlan.salesSplit.unconfirmQMsg', { q }), t('otbPlan.common.tip'), { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('otbPlan.salesSplit.unconfirmSeasonMsg', { s: s.season_code }),
+      t('otbPlan.common.tip'), { type: 'warning' },
+    )
   } catch { return }
-  actingQ.value = q
+  actingQ.value = s.season_code
   try {
-    await otbPlanningApi.salesSplitUnconfirmQuarter(fiscalYear.value, buCode.value, q)
-    ElMessage.success(t('otbPlan.salesSplit.unconfirmQOk', { q }))
+    await otbPlanningApi.salesSplitSeasonUnconfirm(fiscalYear.value, buCode.value, s.season_code)
+    ElMessage.success(t('otbPlan.salesSplit.unconfirmSeasonOk', { s: s.season_code }))
     await loadData()
-  } catch { /* 拦截器已提示 */ } finally { actingQ.value = 0 }
+  } catch { /* 拦截器已提示 */ } finally { actingQ.value = '' }
 }
 
 async function exportData() {
@@ -248,26 +312,25 @@ async function exportData() {
   downloadBlob(blob, t('otbPlan.salesSplit.exportFileName', { bu: buCode.value || 'ALL' }))
 }
 
-/** 合计行：按叶子列 columnKey 计算 */
+/** 合计行：按叶子列 columnKey 计算（share|code / qv|code / m|code|mi） */
 function summaryMethod(param: any) {
   const cols: any[] = param.columns || []
   return cols.map((col: any) => {
     const key: string = col.columnKey || ''
     if (key === 'cat') return t('otbPlan.salesSplit.catTotal')
-    if (key === 'annual') return fmt3(sumBy((r) => r.annual_target))
-    if (key.startsWith('share-')) {
-      const q = Number(key.split('-')[1])
-      const v = shareSumView.value[q - 1] || 0
-      return `Q${q} ${v.toFixed(2)}%`
+    if (key === 'annual') return fmt3(sumBy((r) => rowAnnual(r)))
+    if (key.startsWith('share|')) {
+      const code = key.split('|')[1]
+      return `${code} ${(shareSumView(code) || 0).toFixed(2)}%`
     }
-    if (key.startsWith('qv-')) {
-      const q = Number(key.split('-')[1])
-      return fmt3(sumBy((r) => r[`q${q}`]))
+    if (key.startsWith('qv|')) {
+      const code = key.split('|')[1]
+      return fmt3(sumBy((r) => (r.seasons?.[code]?.amount || 0)))
     }
-    if (key.startsWith('m-')) {
-      const [, qs, mis] = key.split('-')
-      const q = Number(qs), mi = Number(mis)
-      return fmt3(sumBy((r) => r[`q${q}m${mi + 1}`]))
+    if (key.startsWith('m|')) {
+      const [, code, mis] = key.split('|')
+      const mi = Number(mis)
+      return fmt3(sumBy((r) => ((r.seasons?.[code]?.months || [])[mi] || 0)))
     }
     return ''
   })
@@ -286,12 +349,14 @@ onMounted(async () => {
 .muted { color: var(--el-text-color-secondary); font-size: 12px; }
 /* 查询卡内状态标签靠左，其余按钮靠右 */
 .status-pill { margin-right: auto; }
-/* 顶部 KPI 胶囊卡（年度合计 + Q1–Q4，固定一行网格） */
+.sql-alert { margin: 0 0 12px; }
+/* 顶部 KPI 胶囊卡（年度合计 + 逐季，≤4 季一行均分，>4 季自动换行） */
 .otbkpis {
   display: grid;
   grid-template-columns: minmax(210px, auto) repeat(4, minmax(0, 1fr));
   gap: 12px; margin: 0 0 12px; align-items: stretch;
 }
+.otbkpis.wrap { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 @media (max-width: 1080px) {
   .otbkpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -307,8 +372,8 @@ onMounted(async () => {
 .otbkpi.main .v { color: #12345a; }
 .otbkpi .no {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border-radius: 50%;
-  background: #f1f4f8; color: #6b7c93; font-size: 11px; font-weight: 700; flex: 0 0 20px;
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: #f1f4f8; color: #6b7c93; font-size: 11px; font-weight: 700; flex: 0 0 auto;
 }
 .otbkpi .k { font-size: 12.5px; color: #5a6b80; }
 .otbkpi .v { font-size: 18px; font-weight: 700; color: #12345a; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
@@ -320,7 +385,7 @@ onMounted(async () => {
 .pbar-ttl { font-size: 14px; font-weight: 600; color: var(--el-color-primary); }
 .pbar-desc { font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.6; margin-top: 4px; }
 .pbar-desc :deep(b) { color: var(--el-text-color-regular); }
-/* 季度切换条（对齐原型 .switch.light） */
+/* 季节切换条（对齐原型 .switch.light） */
 .qbar { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 12px 8px; }
 .qbar button {
   color: var(--el-text-color-regular); border: 1px solid var(--el-border-color);

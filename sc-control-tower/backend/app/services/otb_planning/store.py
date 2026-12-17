@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-from app.core.database import execute, fetch_all, fetch_one
+from app.core.database import execute, fetch_all, fetch_one, insert
 
 #: 业务表所在库（连接默认库是 ipcmdb，业务表在 bidb）
 SCHEMA = "bidb"
@@ -21,6 +21,7 @@ TABLES = {
     "fiscal": "OTB_business_fiscal_year",
     "owner": "OTB_category_owner",
     "plan": "OTB_merchandise_plan",
+    "brand_season": "OTB_brand_season",
     "price_band": "OTB_category_price_band",
     "category_rule": "OTB_category_rule",
     "country_target": "OTB_country_sales_target",
@@ -28,8 +29,12 @@ TABLES = {
     "total_target": "OTB_total_sales_target",
     "sales_split": "OTB_sales_split",
     "sales_split_line": "OTB_sales_split_line",
+    "sales_split_season": "OTB_sales_split_season",
+    "sales_split_line_season": "OTB_sales_split_line_season",
     "purchase_split": "OTB_purchase_split",
     "purchase_split_line": "OTB_purchase_split_line",
+    "purchase_split_season": "OTB_purchase_split_season",
+    "purchase_split_line_season": "OTB_purchase_split_line_season",
     "category_plan": "OTB_category_plan",
     "param": "OTB_param_setting",
 }
@@ -120,7 +125,8 @@ def insert_row(key: str, data: Dict[str, Any]) -> int:
     fields = [k for k, v in data.items() if v is not None]
     marks = ",".join(["%s"] * len(fields))
     sql = f"INSERT INTO {table(key)} ({','.join(fields)}) VALUES ({marks})"
-    return execute(sql, tuple(data[k] for k in fields))
+    # 返回真实自增主键（insert() 用 lastrowid，而非 execute() 的受影响行数）
+    return insert(sql, tuple(data[k] for k in fields))
 
 
 def update_row(key: str, row_id: int, data: Dict[str, Any]) -> int:
@@ -297,6 +303,23 @@ def account_options(keyword: str = "", limit: int = 100) -> List[Dict[str, Any]]
         "ORDER BY usercode LIMIT %s",
         (f"%{keyword}%", f"%{keyword}%", limit),
     )
+
+
+def brand_master() -> List[Dict[str, Any]]:
+    """品牌主数据：brandid(编码) + brandname(名称)，按品牌去重（同一 brandid 多分片取最小 id）。"""
+    return fetch_all(
+        "SELECT brandid, brandname FROM mdmbasedb.brand "
+        "WHERE id IN (SELECT MIN(id) FROM mdmbasedb.brand WHERE dbsplitcode='1' GROUP BY brandid) "
+        "ORDER BY brandid"
+    )
+
+
+def bu_brand_names(bu_code: str) -> List[str]:
+    """某 BU 关联的品牌名列表（来自 bidb.bu_brand_rel）。"""
+    if not bu_code:
+        return []
+    rows = fetch_all("SELECT brand_name FROM bidb.bu_brand_rel WHERE bu_code=%s", (bu_code,))
+    return [str(r.get("brand_name") or "").strip() for r in rows if str(r.get("brand_name") or "").strip()]
 
 
 def brand_categories(bu_code: str | None = None) -> List[Dict[str, Any]]:

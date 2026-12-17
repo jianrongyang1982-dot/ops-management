@@ -24,6 +24,10 @@ export const useMenuStore = defineStore('menu', () => {
   const loading = ref(false)
   const favoriteCodes = ref<string[]>([])
 
+  // 按钮(功能)权限：is_super=true 表示不受限（管理员/未分配角色/表未建）
+  const actionIsSuper = ref(true)
+  const actionMap = ref<Record<string, string[]>>({})
+
   async function loadMenus() {
     loading.value = true
     try {
@@ -34,6 +38,24 @@ export const useMenuStore = defineStore('menu', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  async function loadActionPermissions() {
+    try {
+      const res: any = await api.get('/menu/my-action-permissions')
+      actionIsSuper.value = !!res.is_super
+      actionMap.value = res.actions || {}
+    } catch {
+      actionIsSuper.value = true
+      actionMap.value = {}
+    }
+  }
+
+  /** 当前用户对某菜单是否拥有某动作（view/query/export/create/edit/delete/import）。 */
+  function hasAction(menuCode: string, action: string): boolean {
+    if (actionIsSuper.value) return true
+    const list = actionMap.value[menuCode]
+    return Array.isArray(list) && list.includes(action)
   }
 
   async function loadFavorites() {
@@ -61,5 +83,5 @@ export const useMenuStore = defineStore('menu', () => {
     return favoriteCodes.value.includes(code)
   }
 
-  return { groups, loading, favoriteCodes, loadMenus, loadFavorites, toggleFavorite, isFavorite }
+  return { groups, loading, favoriteCodes, actionIsSuper, actionMap, loadMenus, loadActionPermissions, hasAction, loadFavorites, toggleFavorite, isFavorite }
 })

@@ -118,9 +118,9 @@
         </div>
       </el-form>
       <div class="search-card-actions">
-        <el-button :disabled="!config.ready" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('report.export') }}</el-button>
+        <el-button v-action="'export'" :disabled="!config.ready" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('report.export') }}</el-button>
         <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('report.reset') }}</el-button>
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('report.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('report.search') }}</el-button>
       </div>
     </div>
 
@@ -133,7 +133,7 @@
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-button :disabled="!config.ready" @click="exportCsv">
+          <el-button v-action="'export'" :disabled="!config.ready" @click="exportCsv">
             <el-icon><Download /></el-icon> {{ t('report.export') }}
           </el-button>
         </div>
@@ -192,7 +192,7 @@
           >
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
-          <el-button type="primary" @click="dictQuery">{{ t('report.dictQuery') }}</el-button>
+          <el-button v-action="'query'" type="primary" @click="dictQuery">{{ t('report.dictQuery') }}</el-button>
           <el-button @click="dictReset">{{ t('report.reset') }}</el-button>
         </div>
         <div class="dict-body">

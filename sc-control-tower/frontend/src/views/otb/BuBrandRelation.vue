@@ -7,7 +7,7 @@
         </el-select>
         <el-input v-model="brandKeyword" :placeholder="t('bu.rel.searchBrand')" clearable style="width:200px" />
         <el-button type="primary" @click="loadAll"><el-icon><Search /></el-icon> {{ t('bu.rel.refresh') }}</el-button>
-        <el-button type="success" :disabled="!selectedBu" :loading="saving" @click="save">
+        <el-button v-action="'save'" type="success" :disabled="!selectedBu" :loading="saving" @click="save">
           <el-icon><Check /></el-icon> {{ t('bu.rel.saveSetting') }}
         </el-button>
         <span class="tip-text">{{ t('bu.rel.tip') }}</span>
@@ -72,7 +72,7 @@
             </div>
             <div class="save-bar">
               <span>{{ t('bu.rel.savedInfo', { n: checkedCount, primary: primaryBrand ? ' · ' + t('bu.rel.primary') : t('bu.rel.noPrimary'), p: primaryBrand }) }}</span>
-              <el-button type="primary" :loading="saving" @click="save">{{ t('bu.rel.saveSetting') }}</el-button>
+              <el-button v-action="'save'" type="primary" :loading="saving" @click="save">{{ t('bu.rel.saveSetting') }}</el-button>
             </div>
           </template>
           <div v-else class="empty-select">

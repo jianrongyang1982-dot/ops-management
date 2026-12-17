@@ -10,7 +10,7 @@
         </el-form-item>
       </el-form>
       <div class="search-card-actions">
-        <el-button type="primary" :loading="loading" @click="onSearch">
+        <el-button v-action="'query'" type="primary" :loading="loading" @click="onSearch">
           <el-icon><Search /></el-icon> {{ t('common.search') }}
         </el-button>
         <el-button @click="resetSearch"><el-icon><Refresh /></el-icon> {{ t('common.reset') }}</el-button>
@@ -20,7 +20,7 @@
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-button type="primary" @click="openDialog()">
+          <el-button v-action="'create'" type="primary" @click="openDialog()">
             <el-icon><Plus /></el-icon> {{ t('dataPerm.add') }}
           </el-button>
         </div>
@@ -143,7 +143,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="save">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" :loading="saving" @click="save">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

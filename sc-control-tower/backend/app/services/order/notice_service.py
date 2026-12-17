@@ -156,6 +156,20 @@ def _resolve_receivers(scopes: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
         elif st == "user" and sv:
             user_codes.append(sv)
 
+    # 规则：一旦指定了「人员」，则只发给这些指定人员，忽略部门/角色/全部
+    # （避免"指定某人"却因同时挂了部门/角色而扩散到整部门/整角色）。
+    if user_codes:
+        marks = ",".join(["%s"] * len(user_codes))
+        for r in fetch_all(
+            f"SELECT usercode, accountname FROM {T_ACCOUNT} WHERE dbsplitcode='1' AND usercode IN ({marks})",
+            tuple(user_codes),
+        ):
+            add(r.get("usercode"), r.get("accountname"))
+        # 即使账号表查不到也保留账号本身
+        for uc in user_codes:
+            add(uc)
+        return list(receivers.items())
+
     if all_flag:
         for r in fetch_all(
             f"SELECT usercode, accountname FROM {T_ACCOUNT} WHERE dbsplitcode='1'"
@@ -189,17 +203,6 @@ def _resolve_receivers(scopes: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
             tuple(role_codes),
         ):
             add(r.get("usercode"), r.get("accountname"))
-
-    if user_codes:
-        marks = ",".join(["%s"] * len(user_codes))
-        for r in fetch_all(
-            f"SELECT usercode, accountname FROM {T_ACCOUNT} WHERE dbsplitcode='1' AND usercode IN ({marks})",
-            tuple(user_codes),
-        ):
-            add(r.get("usercode"), r.get("accountname"))
-        # 即使账号表查不到也保留账号本身
-        for uc in user_codes:
-            add(uc)
 
     return list(receivers.items())
 

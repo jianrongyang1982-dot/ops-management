@@ -22,7 +22,7 @@
       </el-form>
       <div class="search-card-actions">
         <el-button @click="onReset"><el-icon><RefreshLeft /></el-icon> {{ L.reset }}</el-button>
-        <el-button type="primary" :loading="loading" @click="onQuery"><el-icon><Search /></el-icon> {{ L.query }}</el-button>
+        <el-button v-action="'query'" type="primary" :loading="loading" @click="onQuery"><el-icon><Search /></el-icon> {{ L.query }}</el-button>
       </div>
       <div class="cq-hint">{{ L.tip }}</div>
     </div>

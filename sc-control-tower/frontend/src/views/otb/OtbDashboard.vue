@@ -6,11 +6,11 @@
           <el-option label="FY2027" value="FY2027" />
           <el-option label="FY2026" value="FY2026" />
         </el-select>
-        <el-button type="primary" @click="loadAll"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
-        <el-button type="success" @click="openHeader"><el-icon><Edit /></el-icon> {{ t('otb.dash.editHeader') }}</el-button>
-        <el-button type="warning" @click="triggerCalc" :loading="calcLoading"><el-icon><Cpu /></el-icon> {{ t('otb.dash.runCalc') }}</el-button>
-        <el-button @click="openImport"><el-icon><Upload /></el-icon> {{ t('otb.dash.importDraft') }}</el-button>
-        <el-button @click="runValidate"><el-icon><CircleCheck /></el-icon> {{ t('otb.dash.validate') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadAll"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'edit'" type="success" @click="openHeader"><el-icon><Edit /></el-icon> {{ t('otb.dash.editHeader') }}</el-button>
+        <el-button v-action="'calc'" type="warning" @click="triggerCalc" :loading="calcLoading"><el-icon><Cpu /></el-icon> {{ t('otb.dash.runCalc') }}</el-button>
+        <el-button v-action="'import'" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otb.dash.importDraft') }}</el-button>
+        <el-button v-action="'validate'" @click="runValidate"><el-icon><CircleCheck /></el-icon> {{ t('otb.dash.validate') }}</el-button>
       </div>
 
       <!-- KPI 卡片 -->
@@ -81,7 +81,7 @@
       </el-form>
       <template #footer>
         <el-button @click="headerVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="saveHeader" :loading="saving">{{ t('common.save') }}</el-button>
+        <el-button v-action="'save'" type="primary" @click="saveHeader" :loading="saving">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -96,7 +96,7 @@
       </el-upload>
       <template #footer>
         <el-button @click="importVisible=false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="doImport" :loading="importing">{{ t('bu.def.startImport') }}</el-button>
+        <el-button v-action="'start_import'" type="primary" @click="doImport" :loading="importing">{{ t('bu.def.startImport') }}</el-button>
       </template>
     </el-dialog>
 

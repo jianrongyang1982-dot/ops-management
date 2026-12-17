@@ -8,7 +8,7 @@
       </el-form>
       <div class="search-card-actions">
         <el-button @click="reload"><el-icon><Refresh /></el-icon> {{ t('common.reset') }}</el-button>
-        <el-button type="primary" :loading="loading" @click="load"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" :loading="loading" @click="load"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
       </div>
     </div>
 
@@ -18,7 +18,7 @@
           <span class="muted">{{ L.tip }}</span>
         </div>
         <div class="table-toolbar-right">
-          <el-button type="primary" size="small" :icon="Plus" @click="openCreate()">{{ L.add }}</el-button>
+          <el-button v-action="'create'" type="primary" size="small" :icon="Plus" @click="openCreate()">{{ L.add }}</el-button>
           <el-tooltip :content="L.refresh" placement="top">
             <span class="table-toolbar-icon" @click="load"><el-icon><Refresh /></el-icon></span>
           </el-tooltip>
@@ -35,7 +35,7 @@
               <span class="mc-group-sort">
                 <span class="mc-lbl">{{ L.groupSort }}</span>
                 <el-input-number v-model="g.editSort" :min="0" :max="9999" size="small" controls-position="right" style="width: 110px" />
-                <el-button size="small" :loading="savingKey === ('g:' + g.code)" @click="saveGroupSort(g)">{{ t('common.save') }}</el-button>
+                <el-button v-action="'save'" size="small" :loading="savingKey === ('g:' + g.code)" @click="saveGroupSort(g)">{{ t('common.save') }}</el-button>
               </span>
             </div>
 
@@ -360,7 +360,8 @@ async function deleteRow(row: MenuRow) {
   }
 }
 
-onMounted(load)</script>
+onMounted(load)
+</script>
 
 <style scoped>
 .muted { color: var(--el-text-color-secondary); font-size: 12px; }

@@ -68,8 +68,8 @@
       </el-form>
 
       <div class="publish-footer">
-        <el-button @click="preview"><el-icon><View /></el-icon> {{ t('notice.preview') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="submit">
+        <el-button v-action="'preview'" @click="preview"><el-icon><View /></el-icon> {{ t('notice.preview') }}</el-button>
+        <el-button v-action="'create'" type="primary" :loading="saving" @click="submit">
           <el-icon><Promotion /></el-icon> {{ form.publish_mode === 2 ? t('notice.scheduledSubmit') : t('notice.immediateSubmit') }}
         </el-button>
       </div>

@@ -24,6 +24,18 @@ export const otbPriceBandApi = {
   // 删除一条设定
   remove: (id: number) => api.delete(`${BASE}/price-band/${id}`),
 
+  // 价格带设定：Excel 模板 / 导入
+  bandTemplate: (params: { fiscalYear: string; buCode: string; brand: string; nodeId?: string }) =>
+    api.get(`${BASE}/price-band/import-template`, { params, responseType: 'blob' }),
+  bandImport: (file: File, params: { fiscalYear: string; buCode: string; brand: string }) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post(`${BASE}/price-band/import`, fd, {
+      params,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+
   // 商品企划：按品类自动初始化（从价格带设定带出 价格带/均价）
   initFromBand: (payload: { fiscalYear: string; buCode: string; brand: string; categoryId: string }) =>
     api.post(`${BASE}/plan/init-from-band`, payload),

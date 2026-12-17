@@ -24,19 +24,19 @@
       </el-form>
       <div class="search-card-actions">
         <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('common.reset') }}</el-button>
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
       </div>
     </div>
 
     <div class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar-left">
-          <el-button type="danger" plain :disabled="!selected.length" @click="kickSelected">
+          <el-button v-action="'kick'" type="danger" plain :disabled="!selected.length" @click="kickSelected">
             <el-icon><SwitchButton /></el-icon> {{ t('online.kick') }}
           </el-button>
-          <el-button @click="saveCondition"><el-icon><Select /></el-icon> {{ t('syslog.saveCondition') }}</el-button>
+          <el-button v-action="'save'" @click="saveCondition"><el-icon><Select /></el-icon> {{ t('syslog.saveCondition') }}</el-button>
           <el-button @click="loadCondition"><el-icon><FolderOpened /></el-icon> {{ t('syslog.loadCondition') }}</el-button>
-          <el-button @click="exportCsv"><el-icon><Download /></el-icon> {{ t('syslog.export') }}</el-button>
+          <el-button v-action="'export'" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('syslog.export') }}</el-button>
         </div>
         <div class="table-toolbar-right">
           <el-tooltip :content="t('common.refresh')" placement="top">

@@ -346,6 +346,269 @@ def require_menu_access(usercode: str, menu_code: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# 按钮 / 功能（动作）权限
+# ---------------------------------------------------------------------------
+# 在「菜单可见」之上，按角色再控制页面内的功能按钮（查看/查询/导出/新增/编辑/删除/导入）。
+# 策略：
+#   - ADMIN(is_admin=1) 与「未分配角色」用户：拥有全部动作（兼容现网）；
+#   - 其它角色：取所配动作；某角色在某个菜单下未配置动作 = 该动作被禁止（默认禁止）。
+#   - 若动作表尚未创建：视为全部动作（安全兜底，避免误锁）。
+T_ROLE_ACTION = "bidb.ops_role_menu_action"
+
+# 动作（按钮）总字典：所有页面可能出现的按钮动作都在这里登记一次，
+# 每个菜单通过 MENU_ACTIONS 声明「本页实际有哪些按钮」。
+ACTION_DEFS: List[Dict[str, str]] = [
+    {"code": "view", "name": "查看", "name_en": "View"},
+    {"code": "query", "name": "查询", "name_en": "Query"},
+    {"code": "export", "name": "导出", "name_en": "Export"},
+    {"code": "print", "name": "打印", "name_en": "Print"},
+    {"code": "create", "name": "新增", "name_en": "Create"},
+    {"code": "edit", "name": "修改", "name_en": "Edit"},
+    {"code": "save", "name": "保存", "name_en": "Save"},
+    {"code": "delete", "name": "删除", "name_en": "Delete"},
+    {"code": "import", "name": "导入", "name_en": "Import"},
+    {"code": "download_template", "name": "下载模板", "name_en": "Download Template"},
+    {"code": "start_import", "name": "开始导入", "name_en": "Start Import"},
+    {"code": "sync", "name": "同步", "name_en": "Sync"},
+    {"code": "column_setting", "name": "列设置", "name_en": "Column Setting"},
+    {"code": "logistics_op", "name": "物流操作", "name_en": "Logistics Op"},
+    {"code": "reset_flag", "name": "重置标志", "name_en": "Reset Flag"},
+    {"code": "confirm", "name": "确认", "name_en": "Confirm"},
+    {"code": "cancel_confirm", "name": "取消确认", "name_en": "Cancel Confirm"},
+    {"code": "allocate", "name": "分摊", "name_en": "Allocate"},
+    {"code": "init", "name": "初始化", "name_en": "Initialize"},
+    {"code": "generate", "name": "生成", "name_en": "Generate"},
+    {"code": "gen_purchase", "name": "生成采购目标", "name_en": "Generate Purchase Target"},
+    {"code": "import_untaxed", "name": "导入未税目标", "name_en": "Import Untaxed Target"},
+    {"code": "gen_country", "name": "生成国家销售目标", "name_en": "Generate Country Sales Target"},
+    {"code": "gen_total", "name": "生成合计", "name_en": "Generate Total"},
+    {"code": "country_tax", "name": "国家税率", "name_en": "Country Tax"},
+    {"code": "validate", "name": "校验", "name_en": "Validate"},
+    {"code": "upload", "name": "上传", "name_en": "Upload"},
+    {"code": "recheck", "name": "复核", "name_en": "Recheck"},
+    {"code": "assign", "name": "指派", "name_en": "Assign"},
+    {"code": "start", "name": "开始", "name_en": "Start"},
+    {"code": "submit_result", "name": "提交结果", "name_en": "Submit Result"},
+    {"code": "pass", "name": "通过", "name_en": "Pass"},
+    {"code": "reject", "name": "驳回", "name_en": "Reject"},
+    {"code": "force_close", "name": "强制关闭", "name_en": "Force Close"},
+    {"code": "kick", "name": "强制下线", "name_en": "Force Offline"},
+    {"code": "clear", "name": "清空", "name_en": "Clear"},
+    {"code": "reset_pwd", "name": "重置密码", "name_en": "Reset Password"},
+    {"code": "mark", "name": "标记", "name_en": "Mark"},
+    {"code": "dict_query", "name": "字典查询", "name_en": "Dict Query"},
+    {"code": "calc", "name": "测算", "name_en": "Calculate"},
+    {"code": "edit_curve", "name": "编辑曲线", "name_en": "Edit Curve"},
+    {"code": "preview", "name": "预览", "name_en": "Preview"},
+]
+_ACTION_DEF_BY_CODE: Dict[str, Dict[str, str]] = {a["code"]: a for a in ACTION_DEFS}
+
+# 兼容旧引用（原全局目录）
+ACTION_CATALOG = ACTION_DEFS
+
+# 未单独声明的普通查询页默认拥有的按钮
+DEFAULT_ACTIONS: List[str] = ["query", "export"]
+
+# 「菜单(menu_code) → 本页按钮动作」声明表。
+# 未列出的菜单使用 DEFAULT_ACTIONS；path 为空的文件夹菜单没有按钮（自动返回 []）。
+# 说明：只登记前端页面上真实存在的按钮，避免配置页出现「不存在的按钮」。
+MENU_ACTIONS: Dict[str, List[str]] = {
+    # 说明：本表由各页面实际接入的 v-action 按钮自动推导而来（改页面按钮后需同步）。
+    # 未列出的菜单默认使用 DEFAULT_ACTIONS；path 为空的文件夹菜单返回 []（无按钮）。
+    # ---- bu ----
+    "/bu/brand": ["save"],
+    "/bu/definition": ["create", "export", "import", "query", "save", "start_import"],
+    # ---- container ----
+    "/container/air-list": ["create", "query", "save"],
+    "/container/air-query": ["query"],
+    "/container/list": ["create", "download_template", "import", "query", "save", "start_import", "sync"],
+    "/container/query": ["query"],
+    # ---- inventory ----
+    "/inventory/category-inventory": ["export", "query"],
+    "/inventory/in-transit": ["export", "query"],
+    "/inventory/inventory": ["export", "query"],
+    "/inventory/inventory-ledger": ["export", "query"],
+    "/inventory/slow-moving": ["export", "query"],
+    # ---- issue ----
+    "/issue/assigned": ["query"],
+    "/issue/monitor": ["assign", "query"],
+    "/issue/my": ["query"],
+    "/issue/roles": ["query"],
+    # ---- master ----
+    "/master/brand": ["export", "query"],
+    "/master/category": ["export", "query"],
+    "/master/goods": ["export", "query", "view"],
+    "/master/goods-shop": ["export", "query"],
+    "/master/place": ["export", "query"],
+    "/master/shop": ["export", "query", "view"],
+    "/master/vender": ["export", "query"],
+    # ---- notice ----
+    "/notice/list": ["query"],
+    "/notice/manage": ["query", "save"],
+    "/notice/publish": ["create", "preview"],
+    # ---- order ----
+    "/order/delivery-check": ["recheck", "upload"],
+    "/order/purchase-query": ["export", "query"],
+    "/order/ration-diff": ["query"],
+    # ---- otb ----
+    "/otb/brand": ["confirm", "edit_curve", "generate", "preview", "query", "save"],
+    "/otb/brand-category": ["query", "save"],
+    "/otb/category": ["create", "query", "save"],
+    "/otb/dashboard": ["calc", "edit", "import", "query", "save", "start_import", "validate"],
+    "/otb/otb_brand_season": ["create", "save"],
+    "/otb/otb_business_fiscal_year": ["create", "save"],
+    "/otb/otb_category_plan": ["export", "import", "save"],
+    "/otb/otb_category_price_band": ["create", "delete", "download_template", "import", "save", "start_import"],
+    "/otb/otb_country_tax": ["create", "export", "query", "save"],
+    "/otb/otb_currencyExchangeRate": ["create", "export", "save", "sync"],
+    "/otb/otb_merchandise_plan": ["create", "download_template", "import", "init", "save", "start_import"],
+    "/otb/otb_param_setting": ["create", "export", "query", "save"],
+    "/otb/otb_purchase_target_split": ["allocate", "cancel_confirm", "confirm", "export", "init", "query"],
+    "/otb/otb_sales_target": ["confirm", "country_tax", "export", "gen_total", "import", "start_import"],
+    "/otb/otb_sales_target_query": ["export"],
+    "/otb/otb_sales_target_split": ["cancel_confirm", "confirm", "export"],
+    "/otb/otb_shop": ["create", "delete", "download_template", "edit", "export", "import", "query", "save", "start_import", "sync", "view"],
+    "/otb/otb_shop_sales_query": ["export", "query"],
+    "/otb/otb_shop_target": ["confirm", "export", "gen_country", "import_untaxed", "query", "start_import"],
+    "/otb/product-shipment": ["download_template", "export", "import", "query", "start_import"],
+    "/otb/replenishment": ["query", "save"],
+    "/otb/sales-curve": ["save"],
+    # ---- report ----
+    "/report/container-acceptance": ["export", "query"],
+    "/report/delivery-note": ["export", "query"],
+    "/report/product-tracking": ["export", "query"],
+    "/report/purchase-order": ["export", "query"],
+    "/report/return-notice": ["export", "query"],
+    "/report/return-tracking": ["export", "query"],
+    "/report/shipping-notice": ["export", "query"],
+    # ---- system ----
+    "/system/data-permission": ["create", "query", "save"],
+    "/system/login-log": ["export", "query"],
+    "/system/menu-config": ["create", "query", "save"],
+    "/system/online-users": ["export", "kick", "query", "save"],
+    "/system/permission": ["assign", "create", "query", "save"],
+    "/system/personnel": ["query", "reset_pwd"],
+    # ---- whperf ----
+    "/whperf/bu-warehouse": ["create", "query", "save"],
+    "/whperf/month-pool": ["query", "save", "sync"],
+    "/whperf/payroll-calc": ["calc"],
+    "/whperf/position-coefficient": ["query"],
+    "/whperf/position-grade": ["create", "save"],
+}
+
+
+def menu_action_codes(menu_code: str, has_path: bool = True) -> List[str]:
+    """某菜单可用的动作编码列表。文件夹（path 为空）返回 []。"""
+    if not has_path:
+        return []
+    return MENU_ACTIONS.get(menu_code, DEFAULT_ACTIONS)
+
+
+def menu_actions_map() -> Dict[str, List[str]]:
+    """全部菜单的动作编码映射：{menu_code: [action_code, ...]}（用于权限配置页逐菜单渲染）。"""
+    out: Dict[str, List[str]] = {}
+    for m in all_menus():
+        out[m["code"]] = menu_action_codes(m["code"], bool(m.get("path")))
+    return out
+
+
+def action_defs_for(menu_code: str, has_path: bool = True) -> List[Dict[str, str]]:
+    """某菜单的动作定义列表（含中英文名），按 ACTION_DEFS 顺序返回。"""
+    codes = set(menu_action_codes(menu_code, has_path))
+    return [a for a in ACTION_DEFS if a["code"] in codes]
+
+
+def _action_ready() -> bool:
+    try:
+        fetch_one(f"SELECT COUNT(*) n FROM {T_ROLE_ACTION} LIMIT 1")
+        return True
+    except Exception:
+        return False
+
+
+def role_menu_actions(role_code: str) -> List[Dict[str, Any]]:
+    """某角色已配置的动作权限（[{menu_code, action_code}]）。"""
+    if not _action_ready():
+        return []
+    rows = fetch_all(
+        f"SELECT menu_code, action_code FROM {T_ROLE_ACTION} WHERE role_code=%s",
+        (role_code,),
+    )
+    return [{"menu_code": r["menu_code"], "action_code": r["action_code"]} for r in rows]
+
+
+def save_role_menu_actions(role_code: str, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """全量替换某角色的动作权限。items=[{menu_code, action_code}]。"""
+    _assert_ready()
+    role = fetch_one(f"SELECT * FROM {T_ROLE} WHERE role_code=%s", (role_code,))
+    if not role:
+        raise ValueError("角色不存在")
+    if int(_val(role, "is_admin", 0)) == 1:
+        raise ValueError("超级管理员默认拥有全部权限，无需配置")
+    if not _action_ready():
+        raise RuntimeError("按钮权限数据表尚未创建，请先执行 deploy/sql/bidb_role_menu_action.sql")
+    menus = all_menus()
+    path_map = {m["code"]: bool(m.get("path")) for m in menus}
+    valid_menus = set(path_map.keys())
+    clean: List[tuple] = []
+    seen = set()
+    for it in items or []:
+        mc = _s(it.get("menu_code"))
+        ac = _s(it.get("action_code"))
+        if mc not in valid_menus:
+            continue
+        # 校验动作必须是「该菜单」实际拥有的按钮，防止跨页越权写入
+        allowed = set(menu_action_codes(mc, path_map.get(mc, True)))
+        if ac in allowed and (mc, ac) not in seen:
+            seen.add((mc, ac))
+            clean.append((mc, ac))
+    execute(f"DELETE FROM {T_ROLE_ACTION} WHERE role_code=%s", (role_code,))
+    for mc, ac in clean:
+        execute(
+            f"""INSERT INTO {T_ROLE_ACTION} (role_code, menu_code, action_code, created_time)
+                VALUES (%s, %s, %s, NOW())""",
+            (role_code, mc, ac),
+        )
+    return {"role_code": role_code, "count": len(clean)}
+
+
+def user_action_permissions(usercode: str) -> Dict[str, Any]:
+    """当前用户动作权限：{is_super, actions:{menu_code:[action...]}}。
+
+    is_super=True 表示不受限（管理员/未分配角色/动作表未建）。
+    """
+    roles = user_role_codes(usercode)
+    if not roles:
+        return {"is_super": True, "actions": {}}
+    marks = ",".join(["%s"] * len(roles))
+    admin = fetch_one(
+        f"SELECT id FROM {T_ROLE} WHERE is_admin=1 AND status=1 AND role_code IN ({marks}) LIMIT 1",
+        tuple(roles),
+    )
+    if admin:
+        return {"is_super": True, "actions": {}}
+    if not _action_ready():
+        return {"is_super": True, "actions": {}}
+    rows = fetch_all(
+        f"SELECT menu_code, action_code FROM {T_ROLE_ACTION} WHERE role_code IN ({marks})",
+        tuple(roles),
+    )
+    agg: Dict[str, set] = {}
+    for r in rows:
+        agg.setdefault(r["menu_code"], set()).add(r["action_code"])
+    allowed = set(accessible_codes(usercode))
+    actions = {mc: sorted(s) for mc, s in agg.items() if mc in allowed}
+    return {"is_super": False, "actions": actions}
+
+
+def has_action(usercode: str, menu_code: str, action: str) -> bool:
+    perm = user_action_permissions(usercode)
+    if perm["is_super"]:
+        return True
+    return action in perm["actions"].get(menu_code, [])
+
+
+# ---------------------------------------------------------------------------
 # 个人收藏
 # ---------------------------------------------------------------------------
 

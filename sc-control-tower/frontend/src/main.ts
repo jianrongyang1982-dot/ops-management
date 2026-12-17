@@ -8,6 +8,7 @@ import App from './App.vue'
 import router from './router'
 import i18n from './i18n'
 import { useAppStore } from './stores/app'
+import { vAction } from './directives/action'
 import './styles/main.css'
 
 const app = createApp(App)
@@ -21,6 +22,8 @@ app.use(pinia)
 app.use(ElementPlus)
 app.use(router)
 app.use(i18n)
+
+app.directive('action', vAction)
 
 // 应用 preferences（深色主题 / 主题色）到 document
 useAppStore().applyPreferences()

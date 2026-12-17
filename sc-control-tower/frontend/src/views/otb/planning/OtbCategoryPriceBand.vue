@@ -64,8 +64,10 @@
         <div class="table-card">
           <div class="table-toolbar">
             <div class="table-toolbar-left">
-              <el-button type="primary" :loading="saving" @click="save"><el-icon><Select /></el-icon> {{ t('otbPlan.common.save') }}</el-button>
+              <el-button v-action="'save'" type="primary" :loading="saving" @click="save"><el-icon><Select /></el-icon> {{ t('otbPlan.common.save') }}</el-button>
               <el-button :disabled="saving" @click="loadRows(selectedNodeId)"><el-icon><RefreshRight /></el-icon> {{ t('otbPlan.common.reset') }}</el-button>
+              <el-button v-action="'import'" :loading="importing" @click="openImport"><el-icon><Upload /></el-icon> {{ t('otbPlan.priceBand.importBtn') }}</el-button>
+              <el-button v-action="'download_template'" @click="downloadTpl"><el-icon><Download /></el-icon> {{ t('otbPlan.priceBand.downloadTpl') }}</el-button>
               <el-tag size="small" type="info">{{ t('otbPlan.priceBand.nodeLabel') }}：{{ selectedNodeName || t('otbPlan.common.all') }}</el-tag>
             </div>
             <div class="table-toolbar-right">
@@ -95,7 +97,7 @@
                       </el-table-column>
                       <el-table-column :label="t('otbPlan.common.operation')" width="90" align="center">
                         <template #default="{ $index }">
-                          <el-button text type="danger" size="small" @click="removeBand(row, $index)">{{ t('otbPlan.priceBand.delBand') }}</el-button>
+                          <el-button v-action="'delete'" text type="danger" size="small" @click="removeBand(row, $index)">{{ t('otbPlan.priceBand.delBand') }}</el-button>
                         </template>
                       </el-table-column>
                       <template #empty>
@@ -103,7 +105,7 @@
                       </template>
                     </el-table>
                     <div class="band-editor-actions">
-                      <el-button text type="primary" size="small" @click="addBand(row)">
+                      <el-button v-action="'create'" text type="primary" size="small" @click="addBand(row)">
                         <el-icon><Plus /></el-icon> {{ t('otbPlan.priceBand.addBand') }}
                       </el-button>
                     </div>
@@ -145,6 +147,26 @@
         </div>
       </div>
     </div>
+
+    <!-- 价格带设定导入 -->
+    <el-dialog v-model="importVisible" :title="t('otbPlan.priceBand.importTitle')" width="540px" destroy-on-close append-to-body>
+      <div class="import-tip">
+        <p>{{ t('otbPlan.priceBand.importTip1') }}</p>
+        <p class="muted">{{ t('otbPlan.priceBand.importTip2') }}</p>
+        <el-button v-action="'download_template'" link type="primary" @click="downloadTpl">{{ t('otbPlan.priceBand.downloadTpl') }}</el-button>
+      </div>
+      <el-upload
+        drag :auto-upload="false" :limit="1" :show-file-list="true"
+        accept=".xlsx,.xls" :on-change="onFileChange" :on-remove="() => (importFile = null)"
+      >
+        <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+        <div class="el-upload__text">{{ t('otbPlan.common.uploadDrag') }}<em>{{ t('otbPlan.common.uploadClick') }}</em></div>
+      </el-upload>
+      <template #footer>
+        <el-button @click="importVisible = false">{{ t('otbPlan.common.cancel') }}</el-button>
+        <el-button v-action="'start_import'" type="primary" :loading="importing" :disabled="!importFile" @click="doImport">{{ t('otbPlan.common.startImport') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -152,10 +174,11 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { Search, Refresh, RefreshRight, ArrowLeft, ArrowRight, Select, Plus } from '@element-plus/icons-vue'
+import { Search, Refresh, RefreshRight, ArrowLeft, ArrowRight, Select, Plus, Upload, Download, UploadFilled } from '@element-plus/icons-vue'
 import { otbPlanningApi } from '../../../api/otbPlanning'
 import { otbPriceBandApi } from '../../../api/otbPriceBand'
-import { FISCAL_YEARS } from './shared'
+import { downloadBlob } from '../../../api/otbPlanning'
+import { FISCAL_YEARS, rawFile } from './shared'
 
 const { t } = useI18n()
 
@@ -173,6 +196,9 @@ const selectedNodeName = ref('')
 const editRows = ref<any[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const importing = ref(false)
+const importVisible = ref(false)
+const importFile = ref<File | null>(null)
 
 const expandedKeys = computed(() => treeData.value.map((n) => n.id))
 const setCount = computed(() => editRows.value.filter((r) =>
@@ -297,6 +323,35 @@ async function save() {
   } finally { saving.value = false }
 }
 
+// ---- 价格带设定导入 / 模板下载 ----
+function openImport() {
+  importFile.value = null
+  importVisible.value = true
+}
+function onFileChange(file: any) {
+  importFile.value = rawFile(file)
+}
+async function downloadTpl() {
+  const blob = await otbPriceBandApi.bandTemplate({
+    fiscalYear: fiscalYear.value, buCode: buCode.value, brand: brand.value, nodeId: selectedNodeId.value,
+  })
+  downloadBlob(blob as any, 'OTB价格带设定导入模板.xlsx')
+}
+async function doImport() {
+  if (!importFile.value) { ElMessage.warning(t('otbPlan.priceBand.msgFile')); return }
+  if (!buCode.value) { ElMessage.warning(t('otbPlan.priceBand.msgBu')); return }
+  importing.value = true
+  try {
+    const res: any = await otbPriceBandApi.bandImport(importFile.value, {
+      fiscalYear: fiscalYear.value, buCode: buCode.value, brand: brand.value,
+    })
+    ElMessage.success(t('otbPlan.priceBand.importOk', { i: res.inserted, u: res.updated, s: res.skipped }))
+    importVisible.value = false
+    await loadTree()
+    await loadRows(selectedNodeId.value)
+  } finally { importing.value = false }
+}
+
 onMounted(async () => {
   await loadBu()
   await loadBrands()
@@ -307,6 +362,7 @@ onMounted(async () => {
 
 <style scoped>
 .muted { color: var(--el-text-color-secondary); font-size: 12px; }
+.import-tip p { margin: 0 0 6px; font-size: 13px; line-height: 1.5; }
 .code-tag { font-size: 11px; color: var(--el-text-color-secondary); margin-left: 4px; }
 .target-split { flex: 1; min-height: 0; display: flex; gap: 10px; position: relative; }
 .right-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; min-height: 0; }

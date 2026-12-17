@@ -2,14 +2,17 @@
   <div class="list-page">
     <div class="search-card">
       <el-form :inline="true" @submit.prevent>
-        <el-form-item :label="t('master.keyword')">
-          <el-input v-model="keyword" :placeholder="t('master.brandHint')" clearable @keyup.enter="loadData" />
+        <el-form-item :label="t('master.brandCode')">
+          <el-input v-model="codeKw" :placeholder="t('master.brandCode')" clearable @keyup.enter="loadData" />
+        </el-form-item>
+        <el-form-item :label="t('master.brandName')">
+          <el-input v-model="nameKw" :placeholder="t('master.brandName')" clearable @keyup.enter="loadData" />
         </el-form-item>
       </el-form>
       <div class="search-card-actions">
-        <el-button :loading="exporting" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('common.export') }}</el-button>
+        <el-button v-action="'export'" :loading="exporting" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('common.export') }}</el-button>
         <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('master.reset') }}</el-button>
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('master.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('master.search') }}</el-button>
       </div>
     </div>
 
@@ -85,7 +88,8 @@ const rows = ref<any[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(50)
-const keyword = ref('')
+const codeKw = ref('')
+const nameKw = ref('')
 const loading = ref(false)
 const exporting = ref(false)
 const detailRow = ref<any>(null)
@@ -121,7 +125,8 @@ async function loadColumns() {
 /** 组装查询条件（查询与导出共用） */
 function buildCondition() {
   const cond = new ConditionBuilder()
-  cond.add('keyword', 'eq', keyword.value.trim())
+  cond.add('code_kw', 'eq', codeKw.value.trim())
+  cond.add('name_kw', 'eq', nameKw.value.trim())
   return cond.build()
 }
 
@@ -154,7 +159,7 @@ async function exportCsv() {
 }
 
 function openDetail(row: any) { detailRow.value = row }
-function reset() { keyword.value = ''; page.value = 1; detailRow.value = null; loadData() }
+function reset() { codeKw.value = ''; nameKw.value = ''; page.value = 1; detailRow.value = null; loadData() }
 
 onMounted(() => { loadColumns(); loadLookups(); loadData() })
 </script>

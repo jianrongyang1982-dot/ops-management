@@ -33,7 +33,7 @@
       </el-form>
       <div class="search-card-actions">
         <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('common.reset') }}</el-button>
-        <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
+        <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('common.search') }}</el-button>
       </div>
     </div>
 
@@ -75,7 +75,7 @@
               <el-tooltip :content="t('issue.view')" placement="top">
                 <el-button link class="op-btn" @click="openDetail(row.id)"><el-icon><View /></el-icon></el-button>
               </el-tooltip>
-              <el-button v-if="[1,2,3].includes(row.status)" link type="success" size="small" @click="openDetail(row.id)">{{ t('issue.assign') }}</el-button>
+              <el-button v-action="'assign'" v-if="[1,2,3].includes(row.status)" link type="success" size="small" @click="openDetail(row.id)">{{ t('issue.assign') }}</el-button>
             </template>
           </el-table-column>
         </el-table>

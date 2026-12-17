@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.core.auth import get_current_user
 from app.services import master_data as svc
+from app.services.master_data import goods_shop as goods_shop_svc
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/master-data", tags=["主数据"])
@@ -32,6 +33,19 @@ class QueryBody(BaseModel):
     condition: list[ConditionItem] = Field(default_factory=list)
 
 
+class GoodsShopQueryBody(BaseModel):
+    """供货关系查询请求体（商品×供应商×国家×区域×机构业态×门店）。"""
+
+    pageNo: int = Field(default=1, alias="pageNo", ge=1)
+    pageSize: int = Field(default=10, alias="pageSize", ge=1, le=100)
+    gdcode: str = Field(default="", description="商品编码（模糊）")
+    barcode: str = Field(default="", description="条码资料（模糊）")
+    vendercode: str = Field(default="", description="供应商编码（模糊）")
+    country: str = Field(default="", description="国家编码（精确）")
+    shoptype: str = Field(default="", description="机构业态编码（精确）")
+    cat_node: str = Field(default="", description="左侧类别树选中节点 categoryid")
+
+
 def _params(request: Request) -> Dict[str, object]:
     """读取展开后的查询参数（中间件已把 ?q=<JSON> 展开）。"""
     data: Dict[str, object] = {}
@@ -40,6 +54,59 @@ def _params(request: Request) -> Dict[str, object]:
             continue
         data[key] = value
     return data
+
+
+@router.post("/goods-shop/query")
+def api_goods_shop_query(body: "GoodsShopQueryBody", current_user: dict = Depends(get_current_user)):
+    """供货关系查询：商品×供应商×国家×区域×机构业态×门店（按 商品×供应商 组合分页）。
+
+    请求体：{pageNo, pageSize, gdcode, barcode, vendercode, country, shoptype, cat_node}
+    返回：  {returncode:"0", data:{pageNo, pageSize, pageCount, total, items:[...]}}
+    """
+    try:
+        payload = body.model_dump(by_alias=True)
+        result = goods_shop_svc.query_goods_shop(
+            {
+                "gdcode": payload.get("gdcode"),
+                "barcode": payload.get("barcode"),
+                "vendercode": payload.get("vendercode"),
+                "country": payload.get("country"),
+                "shoptype": payload.get("shoptype"),
+                "cat_node": payload.get("cat_node"),
+            },
+            int(payload.get("pageNo") or 1),
+            int(payload.get("pageSize") or 10),
+        )
+        total = int(result.get("total") or 0)
+        ps = int(result.get("page_size") or 10) or 10
+        page_count = (total + ps - 1) // ps if ps else 0
+        return {
+            "returncode": "0",
+            "data": {
+                "pageNo": result.get("page", 1),
+                "pageSize": ps,
+                "pageCount": page_count,
+                "total": total,
+                "items": result.get("items") or [],
+            },
+        }
+    except Exception as exc:
+        logger.exception("供货关系查询失败: %s", exc)
+        return {
+            "returncode": "1",
+            "data": {"pageNo": 1, "pageSize": 0, "pageCount": 0, "total": 0, "items": []},
+            "error": str(exc),
+        }
+
+
+@router.get("/goods-shop/lookups")
+def api_goods_shop_lookups(current_user: dict = Depends(get_current_user)):
+    """供货关系下拉字典：国家列表 + 机构业态列表。"""
+    try:
+        return {"lookups": goods_shop_svc.goods_shop_lookups()}
+    except Exception as exc:
+        logger.exception("供货关系字典查询失败: %s", exc)
+        return {"lookups": {"countries": [], "shoptypes": []}, "error": str(exc)}
 
 
 @router.post("/{entity}/query")

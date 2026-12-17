@@ -85,7 +85,24 @@ class PostBodyAsGetMiddleware:
             if k.lower() not in (b"content-length", b"content-type", _OVERRIDE_HEADER)
         ]
 
-        async def empty_receive():
-            return {"type": "http.request", "body": b"", "more_body": False}
+        # 下游按「空 body 的 GET/DELETE」处理：
+        #   首次返回一个空 http.request（body 已在上方读完，下游读 body 得空）；
+        #   之后委托「真实 receive」，由其按正常生命周期给出 http.disconnect。
+        #
+        # 关键：不能永远返回 http.request——BaseHTTPMiddleware 的 _CachedRequest
+        # 在 body 消费后再次 receive() 时期望 http.disconnect，否则抛
+        # `RuntimeError: Unexpected message received: http.request`；
+        # 也不能「读一次后立刻返回 http.disconnect」——StreamingResponse 在
+        # 旧 ASGI spec(<2.4) 下用 listen_for_disconnect 监听，收到 disconnect 会
+        # 提前 cancel 响应流，导致下载被截断。
+        # 委托真实 receive 可让 blob 下载与普通 GET 生命周期完全一致。
+        _replayed = False
 
-        await self.app(new_scope, empty_receive, send)
+        async def replay_receive():
+            nonlocal _replayed
+            if not _replayed:
+                _replayed = True
+                return {"type": "http.request", "body": b"", "more_body": False}
+            return await receive()
+
+        await self.app(new_scope, replay_receive, send)

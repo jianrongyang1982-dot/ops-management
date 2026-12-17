@@ -75,9 +75,9 @@
           </div>
         </el-form>
         <div class="search-card-actions">
-          <el-button :loading="exporting" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('common.export') }}</el-button>
+          <el-button v-action="'export'" :loading="exporting" @click="exportCsv"><el-icon><Download /></el-icon> {{ t('common.export') }}</el-button>
           <el-button @click="reset"><el-icon><RefreshRight /></el-icon> {{ t('master.reset') }}</el-button>
-          <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('master.search') }}</el-button>
+          <el-button v-action="'query'" type="primary" @click="loadData"><el-icon><Search /></el-icon> {{ t('master.search') }}</el-button>
         </div>
       </div>
 
@@ -104,7 +104,7 @@
             </el-table-column>
             <el-table-column :label="t('master.action')" width="90" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" @click="openDetail(row)">{{ t('master.view') }}</el-button>
+                <el-button v-action="'view'" link type="primary" size="small" @click="openDetail(row)">{{ t('master.view') }}</el-button>
               </template>
             </el-table-column>
           </el-table>

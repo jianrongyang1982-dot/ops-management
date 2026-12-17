@@ -36,6 +36,7 @@ const zhCN = {
     exporting: '正在导出…',
     exportFailed: '导出失败',
     refresh: '刷新',
+    selectAll: '全选',
   },
   login: {
     title: '供应链控制塔',
@@ -123,10 +124,10 @@ const zhCN = {
     },
   },
   otb: {
-    group: 'OTB与商品补货',
+    group: '商品补货',
     dashboard: 'OTB测算看板',
-    category: '品类 Sale Mix',
-    brand: '品牌汇总',
+    category: '品类销售组合',
+    brandTitle: 'XB 品类销售目标',
     brandCategory: '品牌-品类关系',
     replenishment: '商品订货补货',
     // --- 测算看板 ---
@@ -587,7 +588,7 @@ const zhCN = {
     stPending: '定时待发布',
     stDraft: '草稿',
     receiverScope: '接收范围',
-    scopeTip: '四类范围可组合使用；服务通知按用户名选择，选择部门时包含其下级部门。',
+    scopeTip: '指定人员时仅发给所选人员（忽略部门/角色）；未选人员时，部门/角色/全部可组合使用，选择部门包含其下级部门。',
     scopeAll: '全部人员',
     scopeAllHint: '所有启用账号',
     scopeDept: '指定部门',
@@ -769,6 +770,8 @@ const zhCN = {
     catStatusClearing: '待清理品类',
     categoryHint: '按品类编码/名称搜索类别',
     brandHint: '按品牌编码/名称搜索品牌',
+    brandCode: '品牌编码',
+    brandName: '品牌名称',
     brandDetail: '品牌定义明细',
     goodsHint: '按商品编码/名称搜索商品',
     barcode: '条码',
@@ -778,6 +781,28 @@ const zhCN = {
     placeDetail: '存货地资料明细',
     basicInfo: '基本信息',
     barcodeInfo: '条码信息',
+    venderCode: '供应商编码',
+    venderName: '供应商名称',
+    venderCodeHint: '输入供应商编码',
+    venderNameHint: '输入供应商名称',
+    venderDetail: '供应商资料明细',
+    goodsShopSearch: '供货关系',
+    goodsCode: '商品编码',
+    goodsCodeHint: '输入商品编码',
+    barcodeData: '条码资料',
+    barcodeDataHint: '输入条码',
+    vendorCode: '供应商编码',
+    vendorCodeHint: '输入供应商编码',
+    vendorName: '供应商名称',
+    defaultVendor: '是否默认供应商',
+    country: '国家',
+    region: '区域',
+    shopType: '机构业态',
+    storeInfo: '门店资料',
+    bizStatus: '经营状态',
+    statusDiffMark: '状态不一致',
+    statusDiffTip: '同一商品、同一供应商、同一国家、同一区域、同一机构业态下不同门店经营状态不一致，请采购核对修改',
+    statusDiffCount: '状态不一致组合数',
     fields: {
       shopid: '机构编码',
       shopname: '机构全称',
@@ -940,11 +965,18 @@ const zhCN = {
       cat_l3_name: '大类',
       cat_l4_name: '中类',
       cat_l5_name: '小类',
+      venderid: '供应商ID',
+      vendercode: '供应商编码',
+      vendername: '供应商名称',
+      venderlname: '供应商英文名',
+      venderename: '供应商别名',
+      headvenderid: '上级供应商',
     },
   },
   settings: {
     title: '界面风格设置',
     tip: '按需定制主题风格、菜单布局与基础显示项，保存后立即生效。',
+    back: '返回',
     themeStyle: '主题风格',
     menuLayout: '菜单布局',
     primaryColor: '系统主题色',
@@ -1044,6 +1076,13 @@ const zhCN = {
     roles: '角色',
     sn: '序号',
     noRoleTip: '未分配角色的员工默认可见全部菜单',
+    actionConfig: '配置菜单与功能权限',
+    actionConfigFor: '配置菜单与功能权限 - ',
+    actionTitle: '功能按钮权限',
+    actionHint: '勾选菜单后可配置该菜单下的按钮权限；未勾选的按钮将被禁止（默认全部禁止）',
+    adminTip: '超级管理员默认拥有全部菜单与按钮权限，无需配置',
+    selectAll: '全选',
+    noAction: '未配置按钮权限',
   },
   dataPerm: {
     kw: '账号/姓名',
@@ -1402,6 +1441,7 @@ const enUS = {
     exporting: 'Exporting…',
     exportFailed: 'Export failed',
     refresh: 'Refresh',
+    selectAll: 'Select All',
   },
   login: {
     title: 'SC Control Tower',
@@ -1459,12 +1499,12 @@ const enUS = {
     relogin: 'Sign in again',
   },
   otb: {
-    group: 'OTB & Replenishment',
+    group: 'Replenishment',
     dashboard: 'OTB Dashboard',
-    category: 'Category Sale Mix',
-    brand: 'Brand Summary',
+    category: 'Category Sales Mix',
+    brandTitle: 'XB Category Sales Target',
     brandCategory: 'Brand-Category Relation',
-    replenishment: 'Item Replenishment',
+    replenishment: 'Item Ordering & Replenishment',
     dash: {
       editHeader: 'Edit Master Params', runCalc: 'Run Calculation', importDraft: 'Import Draft', validate: 'Validate',
       otbCost: 'OTB Buy Amount (AED)', planSalesRetail: 'Planned Sales (Retail)',
@@ -1936,7 +1976,7 @@ const enUS = {
     stPending: 'Scheduled',
     stDraft: 'Draft',
     receiverScope: 'Receivers',
-    scopeTip: 'Four scope types can be combined; service notices select by username, departments include sub-departments.',
+    scopeTip: 'When specific users are selected, only those users receive it (departments/roles ignored); otherwise departments, roles and all-users can be combined, and departments include sub-departments.',
     scopeAll: 'All Users',
     scopeAllHint: 'All enabled accounts',
     scopeDept: 'Departments',
@@ -2118,6 +2158,8 @@ const enUS = {
     catStatusClearing: 'Pending clearance category',
     categoryHint: 'Search categories by code / name',
     brandHint: 'Search brands by code / name',
+    brandCode: 'Brand Code',
+    brandName: 'Brand Name',
     brandDetail: 'Brand Details',
     goodsHint: 'Search goods by code / name',
     barcode: 'Barcode',
@@ -2127,6 +2169,28 @@ const enUS = {
     placeDetail: 'Storage Location Details',
     basicInfo: 'Basic Info',
     barcodeInfo: 'Barcode Info',
+    venderCode: 'Vendor Code',
+    venderName: 'Vendor Name',
+    venderCodeHint: 'Enter vendor code',
+    venderNameHint: 'Enter vendor name',
+    venderDetail: 'Vendor Details',
+    goodsShopSearch: 'Supply Relationship',
+    goodsCode: 'Goods Code',
+    goodsCodeHint: 'Enter goods code',
+    barcodeData: 'Barcode Data',
+    barcodeDataHint: 'Enter barcode',
+    vendorCode: 'Vendor Code',
+    vendorCodeHint: 'Enter vendor code',
+    vendorName: 'Vendor Name',
+    defaultVendor: 'Default Vendor',
+    country: 'Country',
+    region: 'Region',
+    shopType: 'Business Format',
+    storeInfo: 'Store Info',
+    bizStatus: 'Operating Status',
+    statusDiffMark: 'Status Mismatch',
+    statusDiffTip: 'Different stores under the same goods / vendor / country / region / business format have inconsistent operating status. Please verify and fix.',
+    statusDiffCount: 'Mismatch Groups',
     fields: {
       shopid: 'Organization Code',
       shopname: 'Organization Full Name',
@@ -2289,11 +2353,18 @@ const enUS = {
       cat_l3_name: 'Top Category',
       cat_l4_name: 'Mid Category',
       cat_l5_name: 'Subcategory',
+      venderid: 'Vendor ID',
+      vendercode: 'Vendor Code',
+      vendername: 'Vendor Name',
+      venderlname: 'Vendor English Name',
+      venderename: 'Vendor Alias',
+      headvenderid: 'Parent Vendor',
     },
   },
   settings: {
     title: 'Interface Settings',
     tip: 'Customize theme, menu layout and display options. Changes apply after saving.',
+    back: 'Back',
     themeStyle: 'Theme Style',
     menuLayout: 'Menu Layout',
     primaryColor: 'Primary Color',
@@ -2393,6 +2464,13 @@ const enUS = {
     roles: 'Roles',
     sn: 'No.',
     noRoleTip: 'Users without roles can access all menus by default',
+    actionConfig: 'Configure Menus & Actions',
+    actionConfigFor: 'Configure Menus & Actions - ',
+    actionTitle: 'Button Permissions',
+    actionHint: 'After selecting a menu you can configure its button permissions; unchecked buttons are denied (deny all by default)',
+    adminTip: 'Super Admin has all menu and button permissions by default; no configuration needed',
+    selectAll: 'Select All',
+    noAction: 'No button permissions',
   },
   dataPerm: {
     kw: 'Account / Name',
@@ -2721,14 +2799,31 @@ export const STATUS_KEY_MAP = {
   '已完成': 'container.statusCompleted',
 }
 
-// 阿文词条未覆盖的 key 自动回退英文（布局保持 LTR，仅切换文字）
-const ar = Object.create(enUS)
-Object.assign(ar, arRaw)
-
 // 合并 OTB 编制页面词条到各语言（otbPlan 命名空间）
 zhCN.otbPlan = otbPlan.zhCN
 enUS.otbPlan = otbPlan.enUS
-ar.otbPlan = otbPlan.enUS
+
+// 阿语：以英文为底「深合并」——阿语词条未覆盖的 key 逐键回退英文。
+// 说明：不能用 Object.assign（浅合并）——否则 ar.js 中出现过的整段（如 otb/common）
+// 会被整体替换，段内未覆盖的 key 会回退到 fallbackLocale(zhCN) 显示中文，而非英文。
+function deepMerge(base, override) {
+  if (base === null || typeof base !== 'object' || Array.isArray(base)) {
+    return override === undefined ? base : override
+  }
+  const out = { ...base }
+  for (const [k, v] of Object.entries(override || {})) {
+    if (
+      v && typeof v === 'object' && !Array.isArray(v) &&
+      base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])
+    ) {
+      out[k] = deepMerge(base[k], v)
+    } else {
+      out[k] = v
+    }
+  }
+  return out
+}
+const ar = deepMerge(enUS, arRaw)
 
 // 从 localStorage 读取持久化语言，默认中文
 const savedLang = localStorage.getItem('lang') || 'zhCN'
